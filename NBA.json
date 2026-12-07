@@ -1,0 +1,26 @@
+[
+  {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Ij..."
+  },
+  {
+    "iss": "https://google.com",
+    "sub": "110169484474386276334",
+    "email": "user@example.com",
+    "email_verified": true,
+    "name": "Jane Doe",
+    "picture": "https://googleusercontent.com...",
+    "given_name": "Jane",
+    "family_name": "Doe",
+    "iat": 1733590000,
+    "exp": 1733593600
+  },
+  {
+    "name": "google-auth-backend",
+    "version": "1.0.0",
+    "type": "module",
+    "dependencies": {
+      "express": "^4.21.0",
+      "google-auth-library": "^9.14.0"
+    }
+  }
+]
