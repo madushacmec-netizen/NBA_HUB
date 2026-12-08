@@ -7,6 +7,30 @@
 
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
+  getFirestore,
+  collection,
+  query,
+  orderBy,
+  limit,
+  onSnapshot,
+  addDoc,
+  doc,
+  deleteDoc,
+  getDocs,
+  writeBatch,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {
+  getStorage,
+  ref as storageRef,
+  uploadBytes,
+  getDownloadURL
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+import {
+  getFunctions,
+  httpsCallable
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js";
+import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -440,6 +464,8 @@ export function saveFirebaseConfig(config) {
 
 let firebaseApp = null;
 let firebaseAuth = null;
+let firestoreDb = null;
+let firebaseStorage = null;
 let liveFirebaseAvailable = false;
 
 export function initFirebase() {
@@ -453,6 +479,14 @@ export function initFirebase() {
         firebaseApp = initializeApp(config);
       }
       firebaseAuth = getAuth(firebaseApp);
+      firestoreDb = getFirestore(firebaseApp);
+      if (config.storageBucket) {
+        try {
+          firebaseStorage = getStorage(firebaseApp);
+        } catch (storageError) {
+          console.warn("Firebase Storage is unavailable:", storageError);
+        }
+      }
       setPersistence(firebaseAuth, browserLocalPersistence).catch(() => {});
       liveFirebaseAvailable = true;
     } catch (e) {
@@ -1326,6 +1360,14 @@ export function setupAuthListeners() {
     const chatAuthPrompt = document.getElementById("chatAuthPrompt");
     const chatInput = document.getElementById("chatMessageInput");
     const sendChatBtn = document.getElementById("sendChatBtn");
+    const assistantAccessStatus = document.getElementById("assistantAccessStatus");
+    const canUseAssistant = useLive && !!user;
+
+    if (assistantAccessStatus) {
+      assistantAccessStatus.textContent = canUseAssistant
+        ? "Signed in. Live AI still needs the deployed function and server-side OpenAI key; see the developer setup guide below."
+        : "This browser is not connected to Firebase. Use Firebase Setup to connect it, then open the developer setup guide below to enable live AI.";
+    }
 
     if (user) {
       if (loginForm) loginForm.style.display = "none";
@@ -1397,7 +1439,7 @@ export function setupAuthListeners() {
         if (sidebarJson) sidebarJson.style.display = "none";
         if (navAdmin) navAdmin.style.display = "none";
         if (navJson) navJson.style.display = "none";
-        if (openConfig) openConfig.style.display = "none";
+        if (openConfig) openConfig.style.display = "inline-flex";
         if (adminSessionBadge) adminSessionBadge.style.display = "none";
         if (devProfileBadge) devProfileBadge.style.display = "none";
         if (clearChatBtn) clearChatBtn.style.display = "none";
@@ -1427,7 +1469,7 @@ export function setupAuthListeners() {
       if (sidebarJson) sidebarJson.style.display = "none";
       if (navAdmin) navAdmin.style.display = "none";
       if (navJson) navJson.style.display = "none";
-      if (openConfig) openConfig.style.display = "none";
+      if (openConfig) openConfig.style.display = "inline-flex";
       if (adminSessionBadge) adminSessionBadge.style.display = "none";
       if (devProfileBadge) devProfileBadge.style.display = "none";
       if (clearChatBtn) clearChatBtn.style.display = "none";
@@ -1447,6 +1489,7 @@ export function setupAuthListeners() {
     }
 
     renderCommunityPosts();
+    syncLiveChatSubscription(user);
     renderChatMessages();
   };
 
@@ -1517,7 +1560,7 @@ export function setupConfigModal() {
         return;
       }
       saveFirebaseConfig(parsed);
-      alert("Firebase credentials saved successfully! The app will now connect to your live Firebase Cloud Authentication.");
+      alert("Firebase credentials saved! Shared chat needs Firestore and deployed rules; image uploads also need Firebase Storage.");
       window.location.reload();
     } catch (err) {
       alert("Invalid JSON format: " + err.message);
@@ -1939,6 +1982,76 @@ export function renderUserBadgeAndNickname(email, rawName) {
  * 12. LIVE FAN ARENA CHAT SYSTEM (WITH GIFS & IMAGES)
  * ----------------------------------------------------- */
 var CHAT_STORAGE_KEY = "nba_hub_live_chat_v3";
+let liveChatMessages = [];
+let unsubscribeChatMessages = null;
+let chatSubscriptionUserId = null;
+let cloudChatConnected = false;
+
+function isCloudChatEnabled() {
+  return getAuthMode() === "firebase" && liveFirebaseAvailable && !!firestoreDb;
+}
+
+function setChatConnectionStatus(message, state = "") {
+  const status = document.getElementById("chatConnectionStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.className = `chat-connection-status${state ? ` ${state}` : ""}`;
+}
+
+function syncLiveChatSubscription(user) {
+  const canConnect = !!user && isCloudChatEnabled();
+  if (!canConnect) {
+    if (unsubscribeChatMessages) unsubscribeChatMessages();
+    unsubscribeChatMessages = null;
+    chatSubscriptionUserId = null;
+    cloudChatConnected = false;
+    liveChatMessages = [];
+    setChatConnectionStatus(
+      isCloudChatEnabled()
+        ? "Sign in with Firebase to join the shared live chat."
+        : "Browser-only demo chat. Configure Firebase to chat across devices."
+    );
+    renderChatMessages();
+    updateAdminStats();
+    return;
+  }
+
+  if (chatSubscriptionUserId === user.uid && unsubscribeChatMessages) return;
+  if (unsubscribeChatMessages) unsubscribeChatMessages();
+  chatSubscriptionUserId = user.uid;
+  cloudChatConnected = false;
+  liveChatMessages = [];
+  setChatConnectionStatus("Connecting to the shared live chat...");
+
+  const messagesQuery = query(
+    collection(firestoreDb, "chatMessages"),
+    orderBy("createdAt", "desc"),
+    limit(150)
+  );
+  unsubscribeChatMessages = onSnapshot(messagesQuery, (snapshot) => {
+    liveChatMessages = snapshot.docs
+      .map((messageDoc) => {
+        const data = messageDoc.data();
+        return {
+          ...data,
+          id: messageDoc.id,
+          timestamp: data.timestamp || data.createdAt?.toDate?.().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) || ""
+        };
+      })
+      .reverse();
+    cloudChatConnected = true;
+    setChatConnectionStatus("Connected — messages sync live across devices.", "connected");
+    renderChatMessages();
+    updateAdminStats();
+  }, (error) => {
+    cloudChatConnected = true;
+    unsubscribeChatMessages = null;
+    chatSubscriptionUserId = null;
+    setChatConnectionStatus(`Live chat unavailable: ${error.message}`, "error");
+    console.error("Live chat subscription failed:", error);
+    renderChatMessages();
+  });
+}
 
 var DEFAULT_CHAT_MESSAGES = [
   {
@@ -1977,6 +2090,9 @@ var DEFAULT_CHAT_MESSAGES = [
 ];
 
 export function getChatMessages() {
+  if (isCloudChatEnabled() && firebaseAuth?.currentUser) {
+    return liveChatMessages;
+  }
   try {
     const raw = localStorage.getItem(CHAT_STORAGE_KEY);
     if (!raw) {
@@ -2005,6 +2121,11 @@ export function renderChatMessages() {
     : SandboxAuth.getCurrentUser();
   const isDev = isDevAdmin(currentUser);
 
+  if (isCloudChatEnabled() && firebaseAuth?.currentUser && !cloudChatConnected) {
+    container.innerHTML = `<div style="text-align: center; color: #9aa3be; font-size: 13px; margin: auto;">Connecting to the shared chat...</div>`;
+    return;
+  }
+
   if (messages.length === 0) {
     container.innerHTML = `<div style="text-align: center; color: #9aa3be; font-size: 13px; margin: auto;">No messages in chat yet. Be the first to say hello! 🏀</div>`;
     return;
@@ -2027,14 +2148,14 @@ export function renderChatMessages() {
       : "";
 
     return `
-      <div class="chat-msg-row" data-id="${msg.id}">
-        <div class="chat-msg-avatar">${msg.avatar || "🏀"}</div>
+      <div class="chat-msg-row" data-id="${escapeHtml(msg.id)}">
+        <div class="chat-msg-avatar">${escapeHtml(msg.avatar || "🏀")}</div>
         <div class="chat-msg-bubble">
           <div class="chat-msg-meta">
             ${authorHtml}
             ${devTag}
             <span style="font-size:10px; background:rgba(0,217,255,0.1); color:#00d9ff; padding:1px 5px; border-radius:3px;">${escapeHtml(msg.favTeam || "NBA Fan")}</span>
-            <span style="color:#64748b; font-size:10px;">${msg.timestamp}</span>
+            <span style="color:#64748b; font-size:10px;">${escapeHtml(msg.timestamp || "")}</span>
             ${quickNickBtn}
             ${quickBanBtn}
             ${currentUser && !isOwner && msg.email ? `<button type="button" class="report-chat-btn" data-id="${escapeHtml(msg.id)}" style="background:none; border:1px solid #facc15; color:#facc15; border-radius:4px; cursor:pointer; font-size:10px; padding:1px 5px;" title="Report message">🚩 Report</button>` : ""}
@@ -2084,7 +2205,7 @@ export function renderChatMessages() {
   container.scrollTop = container.scrollHeight;
 }
 
-export function sendChatMessage(text, imageUrl = null) {
+export async function sendChatMessage(text, imageUrl = null) {
   const currentUser = (getAuthMode() === "firebase" && liveFirebaseAvailable && firebaseAuth)
     ? firebaseAuth.currentUser
     : SandboxAuth.getCurrentUser();
@@ -2107,30 +2228,96 @@ export function sendChatMessage(text, imageUrl = null) {
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const newMsg = {
-    id: "msg_" + Date.now(),
     userId: currentUser.uid,
-    authorName: currentUser.displayName || currentUser.email.split("@")[0],
+    authorName: String(currentUser.displayName || currentUser.email || "NBA Fan").split("@")[0].slice(0, 60),
     email: currentUser.email,
     avatar: meta.photoURL && meta.photoURL.length <= 4 ? meta.photoURL : (currentUser.displayName?.charAt(0) || "🏀"),
-    favTeam: meta.favoriteTeam || "All-NBA / League Fan",
+    favTeam: (meta.favoriteTeam || "All-NBA / League Fan").slice(0, 80),
     text: clean || (imageUrl ? "Shared an image 🏀" : ""),
     image: imageUrl || null,
     timestamp: timeStr,
     isDev: isDevAdmin(currentUser)
   };
 
+  if (isCloudChatEnabled()) {
+    try {
+      if (imageUrl?.startsWith("data:")) {
+        if (!firebaseStorage) {
+          throw new Error("Firebase Storage is not configured. Add storageBucket to your Firebase config to upload images.");
+        }
+        const imageBlob = await fetch(imageUrl).then((response) => response.blob());
+        const imagePath = `chat-images/${currentUser.uid}/${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const imageRef = storageRef(firebaseStorage, imagePath);
+        const uploadedImage = await uploadBytes(imageRef, imageBlob, { contentType: imageBlob.type });
+        newMsg.image = await getDownloadURL(uploadedImage.ref);
+      } else {
+        newMsg.image = imageUrl || null;
+      }
+      await addDoc(collection(firestoreDb, "chatMessages"), {
+        ...newMsg,
+        createdAt: serverTimestamp()
+      });
+      return true;
+    } catch (error) {
+      console.error("Could not send live chat message:", error);
+      alert(`Could not send message: ${error.message}`);
+      return false;
+    }
+  }
+
+  newMsg.id = "msg_" + Date.now();
   const messages = getChatMessages();
   messages.push(newMsg);
   if (messages.length > 150) messages.shift();
   saveChatMessages(messages);
   renderChatMessages();
   updateAdminStats();
+  return true;
 }
 
-export function deleteChatMessage(msgId) {
+export async function deleteChatMessage(msgId) {
+  if (isCloudChatEnabled()) {
+    const message = liveChatMessages.find((item) => item.id === msgId);
+    const currentUser = firebaseAuth?.currentUser;
+    if (!message || !currentUser || (message.userId !== currentUser.uid && !isDevAdmin(currentUser))) {
+      alert("You can only delete your own messages.");
+      return;
+    }
+    try {
+      await deleteDoc(doc(firestoreDb, "chatMessages", msgId));
+    } catch (error) {
+      console.error("Could not delete live chat message:", error);
+      alert(`Could not delete message: ${error.message}`);
+    }
+    return;
+  }
   let messages = getChatMessages();
   messages = messages.filter(m => m.id !== msgId);
   saveChatMessages(messages);
+  renderChatMessages();
+  updateAdminStats();
+}
+
+export async function clearChatMessages() {
+  if (isCloudChatEnabled()) {
+    if (!isDevAdmin(firebaseAuth?.currentUser)) {
+      alert("Only the Developer Admin can clear the shared chat.");
+      return;
+    }
+    try {
+      const snapshot = await getDocs(collection(firestoreDb, "chatMessages"));
+      for (let offset = 0; offset < snapshot.docs.length; offset += 450) {
+        const batch = writeBatch(firestoreDb);
+        snapshot.docs.slice(offset, offset + 450).forEach((messageDoc) => batch.delete(messageDoc.ref));
+        await batch.commit();
+      }
+    } catch (error) {
+      console.error("Could not clear live chat:", error);
+      alert(`Could not clear chat: ${error.message}`);
+    }
+    return;
+  }
+  saveChatMessages([]);
   renderChatMessages();
   updateAdminStats();
 }
@@ -2218,11 +2405,13 @@ export function setupLiveChat() {
     setChatAttachedImage(null);
   });
 
-  function handleSend() {
+  async function handleSend() {
     if (input) {
-      sendChatMessage(input.value, activeChatAttachedImage);
-      input.value = "";
-      setChatAttachedImage(null);
+      const sent = await sendChatMessage(input.value, activeChatAttachedImage);
+      if (sent) {
+        input.value = "";
+        setChatAttachedImage(null);
+      }
     }
   }
 
@@ -2248,9 +2437,7 @@ export function setupLiveChat() {
 
   clearBtn?.addEventListener("click", () => {
     if (confirm("Developer Admin: Clear all chat messages for all users?")) {
-      saveChatMessages([]);
-      renderChatMessages();
-      updateAdminStats();
+      clearChatMessages();
     }
   });
 
@@ -2276,6 +2463,7 @@ export function setupLiveChat() {
   });
 
   renderChatMessages();
+  syncLiveChatSubscription(firebaseAuth?.currentUser || null);
 }
 
 /* -----------------------------------------------------
@@ -2844,6 +3032,39 @@ export function submitFeedback(title, content, rating) {
   updateAdminStats();
 }
 
+async function sendDeveloperEmail(data) {
+  if (!firebaseApp || !liveFirebaseAvailable || getAuthMode() !== "firebase") {
+    openDeveloperEmailDraft(data);
+    return false;
+  }
+  const submitEmail = httpsCallable(getFunctions(firebaseApp), "sendSiteMessage");
+  try {
+    await submitEmail(data);
+    return true;
+  } catch (error) {
+    if (["functions/not-found", "functions/failed-precondition", "functions/unavailable"].includes(error.code)) {
+      openDeveloperEmailDraft(data);
+      return false;
+    }
+    throw error;
+  }
+}
+
+function openDeveloperEmailDraft(data) {
+  const isHelpRequest = data.type === "help";
+  const replyEmail = isHelpRequest
+    ? data.email
+    : firebaseAuth?.currentUser?.email || SandboxAuth.getCurrentUser()?.email || "";
+  const subject = isHelpRequest
+    ? `NBA Hub help request: ${data.topic}`
+    : `NBA Hub review (${data.rating}/5): ${String(data.title || "").replace(/[\r\n]+/g, " ")}`;
+  const body = isHelpRequest
+    ? `Name: ${data.name}\nReply email: ${replyEmail}\nTopic: ${data.topic}\n\nRequest:\n${data.message}\n\nThe developer can use Reply All to include me in the response.`
+    : `Reply email: ${replyEmail}\nRating: ${data.rating}/5\nTitle: ${data.title}\n\nReview:\n${data.content}\n\nThe developer can use Reply All to include me in the response.`;
+  const mailtoUrl = `mailto:${DEV_ADMIN_EMAIL}?cc=${encodeURIComponent(replyEmail)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  window.location.href = mailtoUrl;
+}
+
 let attachedPostImage = null;
 
 export function setupCommunityPosts() {
@@ -3043,7 +3264,7 @@ export function setupFeedback() {
 
   refreshFeedbackCaptcha();
 
-  submitBtn?.addEventListener("click", () => {
+  submitBtn?.addEventListener("click", async () => {
     const currentUser = (getAuthMode() === "firebase" && liveFirebaseAvailable && firebaseAuth)
       ? firebaseAuth.currentUser
       : SandboxAuth.getCurrentUser();
@@ -3052,6 +3273,18 @@ export function setupFeedback() {
       if (msgEl) {
         msgEl.className = "auth-feedback error";
         msgEl.textContent = "Please sign in above to submit feedback.";
+        msgEl.style.display = "block";
+      }
+      return;
+    }
+
+    const liveUser = getAuthMode() === "firebase" && liveFirebaseAvailable
+      ? firebaseAuth?.currentUser
+      : null;
+    if (!currentUser.email || (liveUser && !liveUser.emailVerified)) {
+      if (msgEl) {
+        msgEl.className = "auth-feedback error";
+        msgEl.textContent = "Add and verify an account email so the developer can reply to your review.";
         msgEl.style.display = "block";
       }
       return;
@@ -3092,22 +3325,39 @@ export function setupFeedback() {
       return;
     }
 
-    submitFeedback(title, content, rating);
-
+    submitBtn.disabled = true;
     if (msgEl) {
-      msgEl.className = "auth-feedback success";
-      msgEl.textContent = "✓ Thank you for your feedback! Your review has been submitted.";
+      msgEl.className = "auth-feedback";
+      msgEl.textContent = "Sending your review to the developer...";
       msgEl.style.display = "block";
     }
 
-    // Clear inputs
-    document.getElementById("feedbackTitleInput").value = "";
-    document.getElementById("feedbackContentInput").value = "";
-    refreshFeedbackCaptcha();
-
-    setTimeout(() => {
-      if (msgEl) msgEl.style.display = "none";
-    }, 3000);
+    try {
+      const sent = await sendDeveloperEmail({ type: "review", title, content, rating: Number(rating) });
+      submitFeedback(title, content, rating);
+      if (msgEl) {
+        msgEl.className = "auth-feedback success";
+        msgEl.textContent = sent
+          ? "✓ Review emailed to the developer and added to the feedback list."
+          : "Review added here and an email draft opened. Press Send so the developer receives it; they can reply using Reply All.";
+        msgEl.style.display = "block";
+      }
+      document.getElementById("feedbackTitleInput").value = "";
+      document.getElementById("feedbackContentInput").value = "";
+      refreshFeedbackCaptcha();
+      setTimeout(() => {
+        if (msgEl) msgEl.style.display = "none";
+      }, 4000);
+    } catch (error) {
+      if (msgEl) {
+        msgEl.className = "auth-feedback error";
+        msgEl.textContent = `Could not send your review: ${error.message}`;
+        msgEl.style.display = "block";
+      }
+      console.error("Could not email feedback to the developer:", error);
+    } finally {
+      submitBtn.disabled = false;
+    }
   });
 
   renderFeedbacks();
@@ -3428,9 +3678,7 @@ export function setupAdminPanel() {
 
   clearAllChatBtn?.addEventListener("click", () => {
     if (confirm("Developer Admin: Purge all live chat stream messages?")) {
-      saveChatMessages([]);
-      renderChatMessages();
-      updateAdminStats();
+      clearChatMessages();
     }
   });
 
@@ -3708,19 +3956,24 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   startTriviaRound();
 
-  // Local assistant with varied, topic-specific guidance; it does not call a live AI service.
+  // Live AI assistant backed by an authenticated Firebase callable.
   const assistantForm = document.getElementById("assistantForm");
   const assistantInput = document.getElementById("assistantQuestion");
   const assistantConversation = document.getElementById("assistantConversation");
+  const assistantSubmitBtn = assistantForm?.querySelector("button[type='submit']");
+  const assistantAccessStatus = document.getElementById("assistantAccessStatus");
+  const assistantHistory = [];
+  let assistantRequestInProgress = false;
   const previousAssistantReplies = new Map();
 
   function addAssistantMessage(text, type) {
-    if (!assistantConversation) return;
+    if (!assistantConversation) return null;
     const message = document.createElement("div");
     message.className = `assistant-message ${type}`;
     message.textContent = text;
     assistantConversation.append(message);
     assistantConversation.scrollTop = assistantConversation.scrollHeight;
+    return message;
   }
 
   function chooseAssistantReply(topic, replies) {
@@ -3817,17 +4070,53 @@ document.addEventListener("DOMContentLoaded", () => {
     ]);
   }
 
-  assistantForm?.addEventListener("submit", (e) => {
+  assistantForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const question = assistantInput?.value.trim() || "";
-    if (!question) return;
+    if (!question || assistantRequestInProgress) return;
+    if (!liveFirebaseAvailable || getAuthMode() !== "firebase" || !firebaseAuth?.currentUser || !firebaseApp) {
+      if (assistantAccessStatus) {
+        assistantAccessStatus.textContent = "Question not sent. Connect this app to Firebase and sign in. If Firebase is already connected, open the developer setup guide below to deploy the AI function and server key.";
+      }
+      return;
+    }
+
+    assistantRequestInProgress = true;
     addAssistantMessage(question, "assistant-question");
-    addAssistantMessage(getAssistantReply(question), "assistant-reply");
-    if (assistantInput) assistantInput.value = "";
+    assistantHistory.push({ role: "user", content: question });
+    if (assistantHistory.length > 12) assistantHistory.splice(0, assistantHistory.length - 12);
+    if (assistantInput) assistantInput.disabled = true;
+    if (assistantSubmitBtn) assistantSubmitBtn.disabled = true;
+    if (assistantAccessStatus) assistantAccessStatus.textContent = "Thinking…";
+    const pendingMessage = addAssistantMessage("Thinking…", "assistant-reply");
+
+    try {
+      const askAssistant = httpsCallable(getFunctions(firebaseApp), "askAssistant");
+      const result = await askAssistant({ messages: assistantHistory });
+      const answer = typeof result.data?.text === "string" ? result.data.text.trim() : "";
+      if (!answer) throw new Error("The AI service returned an empty reply.");
+      pendingMessage?.remove();
+      addAssistantMessage(answer, "assistant-reply");
+      assistantHistory.push({ role: "assistant", content: answer });
+      if (assistantHistory.length > 12) assistantHistory.splice(0, assistantHistory.length - 12);
+      if (assistantAccessStatus) assistantAccessStatus.textContent = "AI assistant ready.";
+      if (assistantInput) assistantInput.value = "";
+    } catch (error) {
+      assistantHistory.pop();
+      pendingMessage?.remove();
+      const message = error?.message || "The AI assistant could not complete that request.";
+      addAssistantMessage(`Sorry, I couldn't answer just now. ${message}`, "assistant-error");
+      if (assistantAccessStatus) assistantAccessStatus.textContent = `AI request failed: ${message}`;
+      console.error("AI assistant request failed:", error);
+    } finally {
+      assistantRequestInProgress = false;
+      if (assistantInput) assistantInput.disabled = false;
+      if (assistantSubmitBtn) assistantSubmitBtn.disabled = false;
+    }
   });
 
-  // Prepare a developer email and CC the visitor so the developer can reply in the same thread.
-  document.getElementById("helpRequestForm")?.addEventListener("submit", (e) => {
+  // Send support requests through the Firebase email function.
+  document.getElementById("helpRequestForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
     if (!(form instanceof HTMLFormElement) || !form.reportValidity()) return;
@@ -3836,13 +4125,32 @@ document.addEventListener("DOMContentLoaded", () => {
     const email = document.getElementById("helpEmail")?.value.trim() || "";
     const topic = document.getElementById("helpTopic")?.value || "Other";
     const message = document.getElementById("helpMessage")?.value.trim() || "";
-    const requestId = `NBAH-${Date.now().toString(36).toUpperCase()}`;
-    const subject = `[${requestId}] NBA Hub help request: ${topic}`;
-    const body = `Request ID: ${requestId}\nName: ${name}\nReply email (CC'd): ${email}\nTopic: ${topic}\n\nRequest:\n${message}\n\nPlease use Reply All to keep the visitor included in your response.`;
-    const mailtoUrl = `mailto:madusha.cmec@gmail.com?cc=${encodeURIComponent(email)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     const status = document.getElementById("helpRequestStatus");
-    if (status) status.textContent = `Your email app should open with the developer as recipient and you CC'd (request ${requestId}). Review the message and press Send; the developer can reply using Reply All. This site cannot send the email automatically.`;
-    window.location.href = mailtoUrl;
+    const submitButton = form.querySelector("button[type='submit']");
+    if (submitButton) submitButton.disabled = true;
+    if (status) {
+      status.className = "help-request-status";
+      status.textContent = "Sending your request to the developer...";
+    }
+
+    try {
+      const sent = await sendDeveloperEmail({ type: "help", name, email, topic, message });
+      if (status) {
+        status.className = "help-request-status success";
+        status.textContent = sent
+          ? "Your request was emailed to the developer. They can reply directly to your email address."
+          : "An email draft opened. Press Send so the developer receives it; they can reply using Reply All.";
+      }
+      form.reset();
+    } catch (error) {
+      if (status) {
+        status.className = "help-request-status error";
+        status.textContent = `Could not send your request: ${error.message}`;
+      }
+      console.error("Could not email help request to the developer:", error);
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
   });
 
   // 4. Search triggers
@@ -3889,3 +4197,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
   console.log("🏀 NBA Hub 2026 initialized! Mode: " + getAuthMode());
 });
+
