@@ -12,7 +12,6 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="style.css" />
   </head>
-  <meta name="google-site-verification" content="PfjTCze7Dh1c4R6CAHU-XdG2kN-mJhVdGg-kzZq6Nwc" />
   <body>
     <!-- Top Navigation Bar -->
     <nav class="navbar">
@@ -42,7 +41,7 @@
       </ul>
 
       <div class="nav-controls">
-        <button id="openConfigBtn" class="btn-secondary" title="Configure your Firebase Project credentials" style="font-size: 13px; padding: 6px 12px; display: none;">
+        <button id="openConfigBtn" class="btn-secondary" title="Connect this device to the shared Firebase chat" style="font-size: 13px; padding: 6px 12px;">
           ⚙️ Firebase Setup
         </button>
       </div>
@@ -388,15 +387,52 @@
             <span>▼</span>
           </summary>
           <div class="section-body">
-            <p class="assistant-intro">Ask about using NBA Hub. This local helper has topic-specific guidance for accounts, community features, trivia, NBA and FIBA; it is not a live AI or sports-data service.</p>
+            <p class="assistant-intro">Chat with NBA Hub AI about basketball or anything else. Live replies need Firebase sign-in and the AI function deployed with its provider key. It has no live web or game-score access. Questions are sent to OpenAI, so don't include passwords or sensitive information.</p>
             <div id="assistantConversation" class="assistant-conversation" role="log" aria-live="polite" aria-label="Assistant conversation">
-              <div class="assistant-message assistant-reply">Hi! Ask me about accounts, community posts, chat, trivia, videos, or site settings.</div>
+              <div class="assistant-message assistant-reply">Hi! I’m NBA Hub AI. Sign in with Firebase and ask me a question to get started.</div>
             </div>
+            <p id="assistantAccessStatus" class="assistant-access-status" role="status" aria-live="polite">
+              Live replies need Firebase connected, a signed-in account, and the AI function deployed. See the developer setup guide below.
+            </p>
             <form id="assistantForm" class="assistant-form">
-              <label class="sr-only" for="assistantQuestion">Ask a question about NBA Hub</label>
-              <input id="assistantQuestion" type="text" maxlength="300" placeholder="Ask a question about NBA Hub..." required />
-              <button type="submit" class="btn-primary">Ask</button>
+              <label class="sr-only" for="assistantQuestion">Ask NBA Hub AI</label>
+              <input id="assistantQuestion" type="text" maxlength="2000" placeholder="Ask NBA Hub AI..." autocomplete="off" required />
+              <button type="submit" class="btn-primary">Ask AI</button>
             </form>
+            <details id="assistantSetupGuide" class="assistant-setup-guide">
+              <summary>Developer setup: enable live AI replies</summary>
+              <ol>
+                <li>
+                  <strong>Connect the app to Firebase.</strong>
+                  Create a Firebase project and web app in the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">Firebase Console</a>.
+                  Enable Email/Password under Authentication, then use the page’s <strong>Firebase Setup</strong> button to paste the web app config.
+                  This config connects the browser; it is not the OpenAI key. Host the site on HTTPS and authorize its domain in Firebase Authentication.
+                </li>
+                <li>
+                  <strong>Prepare the project folder.</strong>
+                  Install Node.js 20 and open a terminal in the NBA-HUB folder (the one containing <code>firebase.json</code>), then run:
+                  <pre><code>npm install -g firebase-tools
+firebase login
+firebase use --add
+npm --prefix functions install</code></pre>
+                  Select the same Firebase project used by the app when prompted.
+                </li>
+                <li>
+                  <strong>Save the provider key as a server secret.</strong>
+                  Create an API key in the <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI API dashboard</a>
+                  and make sure API billing is enabled. From the project folder, run <code>firebase functions:secrets:set OPENAI_API_KEY</code>
+                  and enter the key only at the CLI prompt. Never paste it into Firebase Setup, browser code, or a chat message.
+                </li>
+                <li>
+                  <strong>Deploy the AI function.</strong>
+                  Run <code>firebase deploy --only functions:askAssistant</code>. Firebase Functions may require the project’s Blaze billing plan.
+                </li>
+                <li>
+                  <strong>Test it.</strong>
+                  Open the hosted site, register or sign in with Firebase, and submit a question here.
+                </li>
+              </ol>
+            </details>
           </div>
         </details>
 
@@ -467,6 +503,10 @@
                   <button id="clearChatAdminBtn" type="button" class="btn-danger" style="display: none; padding: 4px 10px; font-size: 11px;">🗑️ Clear (Admin)</button>
                 </div>
               </div>
+
+              <p id="chatConnectionStatus" class="chat-connection-status" role="status" aria-live="polite">
+                Browser-only demo chat. Configure Firebase to chat across devices.
+              </p>
 
               <!-- Messages stream -->
               <div id="liveChatMessages" class="chat-messages-container"></div>
@@ -649,13 +689,14 @@
             <!-- Submit Feedback Form -->
             <div class="create-post-card" style="margin-bottom: 20px;">
               <h4 style="margin: 0 0 12px 0; color: #00d9ff; font-family: 'Orbitron', monospace; font-size: 15px;">💬 Share Your Feedback or Review</h4>
+              <p class="assistant-intro">Reviews are emailed when the Firebase email function is configured; otherwise an email draft opens. Use a verified account email so the developer can reply.</p>
 
               <div id="feedbackSubmitMsg" style="display: none;"></div>
 
               <div class="create-post-grid">
                 <div class="form-group">
                   <label for="feedbackTitleInput">Feedback Title</label>
-                  <input id="feedbackTitleInput" type="text" placeholder="e.g. Great site, but needs more stats!" maxlength="100" />
+                  <input id="feedbackTitleInput" type="text" placeholder="e.g. Great site, but needs more stats!" maxlength="100" required />
                 </div>
 
                 <div class="form-group">
@@ -671,7 +712,7 @@
 
                 <div class="form-group form-group-full">
                   <label for="feedbackContentInput">Your Review & Suggestions</label>
-                  <textarea id="feedbackContentInput" rows="4" placeholder="Tell us what you liked, what could be improved, or share your NBA thoughts..."></textarea>
+                  <textarea id="feedbackContentInput" rows="4" maxlength="1500" placeholder="Tell us what you liked, what could be improved, or share your NBA thoughts..." required></textarea>
                 </div>
 
                 <!-- Bot Verification for Feedback -->
@@ -852,7 +893,7 @@
           </summary>
           <div class="section-body">
             <div class="help-request-card">
-              <p>This form prepares an email addressed to the developer and CCs you, so the developer can reply to the same thread. Review and send it in your email app; the request is not delivered until you press Send. Please don’t include passwords or sensitive personal information.</p>
+              <p>When the Firebase email function is configured, your request is sent directly to the developer’s Gmail. Otherwise, an email draft opens for you to send. The developer can reply to your address. Don’t include passwords or sensitive information.</p>
               <form id="helpRequestForm" class="help-request-form">
                 <div class="form-group">
                   <label for="helpName">Your name</label>
@@ -875,7 +916,7 @@
                   <label for="helpMessage">Describe your request</label>
                   <textarea id="helpMessage" name="message" rows="4" maxlength="1500" required placeholder="Tell us what happened and what you need help with."></textarea>
                 </div>
-                <button type="submit" class="btn-primary">✉️ Email the Developer</button>
+                <button type="submit" class="btn-primary">✉️ Send Help Request</button>
                 <p id="helpRequestStatus" class="help-request-status" role="status" aria-live="polite"></p>
               </form>
             </div>
@@ -1098,7 +1139,10 @@
       <div class="modal-content">
         <h3>⚙️ Firebase Project Configuration</h3>
         <p style="font-size: 14px; color: #9aa3be; margin-bottom: 12px;">
-          Paste your custom Firebase Project configuration below (from your Firebase Console &gt; Project Settings &gt; General &gt; Your apps).
+          Enter the same Firebase web app configuration on each device (from Firebase Console &gt; Project Settings &gt; General &gt; Your apps).
+          For cross-device chat, enable Cloud Firestore and Storage, then deploy this project's rules with
+          <code>firebase deploy --only firestore:rules,storage</code>.
+          This only connects the browser: live AI also needs the server-side <code>OPENAI_API_KEY</code> secret and deployed function. Never paste your OpenAI key here.
         </p>
         <textarea id="configJsonInput" placeholder='{\n  "apiKey": "AIza...",\n  "authDomain": "my-project.firebaseapp.com",\n  "projectId": "my-project",\n  "storageBucket": "my-project.appspot.com",\n  "messagingSenderId": "123...",\n  "appId": "1:123..."\n}'></textarea>
         <div class="modal-buttons" style="flex-wrap: wrap;">
@@ -1137,7 +1181,7 @@
       </div>
     </div>
     <h6 class = "json-preview-box">Pro Handle tips that the dev(me) used and became a pro(only 1 needed it was Shooting distance) after this in my tenth month i started shooting free shots</h6>
-    <iframe width="560" height="315" src="https://www.youtube.com/watch?v=x-nES0lQCGk" allowfullscreen></iframe>
+    <iframe class="dev-shared-video" width="560" height="315" src="https://www.youtube-nocookie.com/embed/x-nES0lQCGk" title="Basketball tips video" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
     <h1 class = "json-preview-box">About dev</h1>
     <img src="https://uploads.onecompiler.io/44q52vut9/1787387892246/2bdf10b6-197b-4930-9af4-7231c5f24b21.jpg" alt="Description of the image" width="500">
     <p class = "json-preview-box">He, is, the, 11, month, pro, He never gives up also his still 11 months into basketball, he is 10 years old, his birthday is at december 31st 2016, the dev is litterlly a pro at basketball, and his dream is to join the NBA by going to LA and going to a good school and etc.</p>
