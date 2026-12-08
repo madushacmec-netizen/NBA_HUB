@@ -421,9 +421,9 @@ export function getAuthMode() {
   if (mode === "demo") return "demo";
   if (mode === "firebase") return "firebase";
 
-  // Auto-detect: if no real config has been saved, default to demo mode so user experiences zero errors
+  // Use the shared public config when available; otherwise use the local demo mode.
   const saved = localStorage.getItem("nba_firebase_config");
-  if (!saved) return "demo";
+  if (!saved) return getPublicFirebaseConfig() ? "firebase" : "demo";
 
   try {
     const parsed = JSON.parse(saved);
@@ -435,6 +435,23 @@ export function getAuthMode() {
   }
 
   return "firebase";
+}
+
+function getPublicFirebaseConfig() {
+  const config = window.NBA_FIREBASE_CONFIG;
+  if (
+    !config
+    || typeof config !== "object"
+    || typeof config.apiKey !== "string"
+    || !config.apiKey
+    || config.apiKey.includes("YOUR_")
+    || typeof config.projectId !== "string"
+    || !config.projectId
+    || config.projectId.includes("YOUR_")
+  ) {
+    return null;
+  }
+  return config;
 }
 
 export function setAuthMode(mode) {
@@ -454,7 +471,7 @@ export function getStoredFirebaseConfig() {
   } catch (err) {
     console.warn("Could not read stored Firebase config", err);
   }
-  return null;
+  return getPublicFirebaseConfig();
 }
 
 export function saveFirebaseConfig(config) {
@@ -1560,7 +1577,7 @@ export function setupConfigModal() {
         return;
       }
       saveFirebaseConfig(parsed);
-      alert("Firebase credentials saved! Shared chat needs Firestore and deployed rules; image uploads also need Firebase Storage.");
+      alert("Firebase web config saved for this browser. Shared chat and uploads also need Firestore, Storage, and deployed rules; AI and email need deployed functions and server secrets.");
       window.location.reload();
     } catch (err) {
       alert("Invalid JSON format: " + err.message);
@@ -4197,4 +4214,3 @@ document.addEventListener("DOMContentLoaded", () => {
 
   console.log("🏀 NBA Hub 2026 initialized! Mode: " + getAuthMode());
 });
-

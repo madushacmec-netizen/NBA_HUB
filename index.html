@@ -41,7 +41,7 @@
       </ul>
 
       <div class="nav-controls">
-        <button id="openConfigBtn" class="btn-secondary" title="Connect this device to the shared Firebase chat" style="font-size: 13px; padding: 6px 12px;">
+        <button id="openConfigBtn" class="btn-secondary" title="Set this browser's Firebase config; configure firebase-config.js for all visitors" style="font-size: 13px; padding: 6px 12px;">
           ⚙️ Firebase Setup
         </button>
       </div>
@@ -404,9 +404,10 @@
               <ol>
                 <li>
                   <strong>Connect the app to Firebase.</strong>
-                  Create a Firebase project and web app in the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">Firebase Console</a>.
-                  Enable Email/Password under Authentication, then use the page’s <strong>Firebase Setup</strong> button to paste the web app config.
-                  This config connects the browser; it is not the OpenAI key. Host the site on HTTPS and authorize its domain in Firebase Authentication.
+                  Create a                   Firebase project and web app in the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">Firebase Console</a>.
+                  Enable Email/Password under Authentication, and enable Firestore and Storage. Replace the placeholder values in the root
+                  <code>firebase-config.js</code> with the web app config so every visitor uses the same project. Firebase web config is public; never put OpenAI or Gmail secrets there.
+                  The <strong>Firebase Setup</strong> button only saves config for this browser.
                 </li>
                 <li>
                   <strong>Prepare the project folder.</strong>
@@ -424,12 +425,18 @@ npm --prefix functions install</code></pre>
                   and enter the key only at the CLI prompt. Never paste it into Firebase Setup, browser code, or a chat message.
                 </li>
                 <li>
-                  <strong>Deploy the AI function.</strong>
-                  Run <code>firebase deploy --only functions:askAssistant</code>. Firebase Functions may require the project’s Blaze billing plan.
+                  <strong>Configure developer email.</strong>
+                  Create a Gmail App Password for the developer account with 2-Step Verification enabled. Run
+                  <code>firebase functions:secrets:set GMAIL_APP_PASSWORD</code> and enter it at the CLI prompt. Never commit or share the App Password.
+                </li>
+                <li>
+                  <strong>Deploy the site and services.</strong>
+                  Run <code>firebase deploy --only hosting,functions,firestore:rules,storage</code>. Functions and Storage may require a billing-enabled Firebase plan.
+                  If sign-in reports an unauthorized domain, add the Hosting domain under Firebase Authentication’s authorized domains.
                 </li>
                 <li>
                   <strong>Test it.</strong>
-                  Open the hosted site, register or sign in with Firebase, and submit a question here.
+                  Open the HTTPS Hosting URL, register or sign in, then try live chat, an AI question, image upload, and a Help request.
                 </li>
               </ol>
             </details>
@@ -708,7 +715,504 @@ npm --prefix functions install</code></pre>
                   <select id="feedbackRating">
                     <option value="5">⭐⭐⭐⭐⭐ (5 Stars - Excellent)</option>
                     <option value="4">⭐⭐⭐⭐ (4 Stars - Good)</option>
-                    <option value="3">⭐⭐⭐ (3 Stars - Average
+                    <option value="3">⭐⭐⭐ (3 Stars - Average)</option>
+                    <option value="2">⭐⭐ (2 Stars - Poor)</option>
+                    <option value="1">⭐ (1 Star - Very Poor)</option>
+                  </select>
+                </div>
+
+                <div class="form-group form-group-full">
+                  <label for="feedbackContentInput">Your Review & Suggestions</label>
+                  <textarea id="feedbackContentInput" rows="4" maxlength="1500" placeholder="Tell us what you liked, what could be improved, or share your NBA thoughts..." required></textarea>
+                </div>
+
+                <!-- Bot Verification for Feedback -->
+                <div class="form-group form-group-full">
+                  <div class="bot-challenge-box">
+                    <span style="font-size: 13px; color: #cbd5e1;">🤖 <strong>Anti-Bot Challenge:</strong></span>
+                    <span id="feedbackCaptchaQuestion" style="color: #00d9ff; font-weight: 700; font-size: 14px;">7 + 2 = ?</span>
+                    <input id="feedbackCaptchaAnswer" type="number" placeholder="Answer" style="width: 80px;" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="post-form-actions">
+                <button id="submitFeedbackBtn" type="button" class="btn-primary">
+                  🚀 Submit Feedback
+                </button>
+              </div>
+            </div>
+
+            <!-- List of Submitted Feedbacks -->
+            <div id="feedbackList" class="community-posts-list"></div>
+          </div>
+        </details>
+
+        <!-- 2. Players & Legends Directory -->
+        <details id="playersSection" open>
+          <summary>
+            <span id="playersTitle">NBA Players & Legends Directory</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="player-filter-box">
+              <input id="playerSearch" type="text" placeholder="Filter players by name, team, or championship..." />
+            </div>
+            <ul id="playersList" class="cards-list"></ul>
+          </div>
+        </details>
+
+        <!-- 3. General NBA News -->
+        <details id="newsSection">
+          <summary>
+            <span id="newsTitle">Latest League News & Updates</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <ul id="generalNewsList" class="cards-list"></ul>
+          </div>
+        </details>
+
+        <!-- 4. NBA Teams -->
+        <details id="teamsSection">
+          <summary>
+            <span id="teamsTitle">NBA Franchise Directory (30 Teams)</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <ul id="teamsList" class="cards-list"></ul>
+          </div>
+        </details>
+
+        <!-- 5. Arenas & Directions -->
+        <details id="arenasSection">
+          <summary>
+            <span id="arenasTitle">NBA Arenas & Live Directions</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <ul id="arenasList" class="cards-list"></ul>
+          </div>
+        </details>
+
+        <!-- 6. Store -->
+        <details id="storeSection">
+          <summary>
+            <span id="storeTitle">Official NBA Store: Gear & Equipment</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div id="storeList" class="store-grid"></div>
+          </div>
+        </details>
+
+        <!-- 7. Sponsors -->
+        <details id="sponsorsSection">
+          <summary>
+            <span id="sponsorsTitle">Official Partners & Corporate Sponsors</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="sponsors-row">
+              <div class="sponsor-box">
+                <img src="https://uploads.onecompiler.io/44q52vut9/1793438980206/002-nike-logos-swoosh-white.jpg" alt="Nike Logo" onerror="this.src='https://placehold.co/140x90/111/fff?text=NIKE'" />
+                <p><strong>Nike</strong><br /><small>Official Sports Partner & Apparel</small></p>
+              </div>
+              <div class="sponsor-box">
+                <img src="https://uploads.onecompiler.io/44q52vut9/1793438971650/images%20(1).png" alt="Wilson Logo" onerror="this.src='https://placehold.co/140x90/111/fff?text=WILSON'" />
+                <p><strong>Wilson</strong><br /><small>Official Game Ball Goods Partner</small></p>
+              </div>
+              <div class="sponsor-box">
+                <img src="https://uploads.onecompiler.io/44q52vut9/1793438988068/images.png" alt="Samsung Logo" onerror="this.src='https://placehold.co/140x90/111/fff?text=SAMSUNG'" />
+                <p><strong>Samsung</strong><br /><small>Official Mobile & Display Partner</small></p>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Cybersecurity information -->
+        <details id="cyberSecuritySection">
+          <summary>
+            <span>🔐 Cybersecurity &amp; Safer Browsing</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="safety-card">
+              <h4 style="margin-top: 0; color: #00d9ff;">Protect Your Accounts and Data</h4>
+              <p style="font-size: 14px; color: #cbd5e1;">A few everyday habits can help keep your accounts and personal information safer online.</p>
+              <div class="safety-rules-grid">
+                <div class="safety-rule-item">
+                  <h5>🔑 Use Strong, Unique Passwords</h5>
+                  <p>Use a different, hard-to-guess password for each account. A password manager can help you keep track of them.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🎣 Watch for Phishing</h5>
+                  <p>Be cautious with unexpected links, attachments, and requests for passwords or verification codes. Check who sent a message before responding.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🔒 Protect Personal Information</h5>
+                  <p>Share only what is needed, sign out on shared devices, and avoid entering sensitive information on untrusted networks or websites.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🛠️ Keep Software Updated</h5>
+                  <p>Install updates for your browser, operating system, and apps to receive the latest security fixes.</p>
+                </div>
+              </div>
+              <p style="font-size: 13px; color: #9aa3be; margin-bottom: 8px;">Security tip: never share your password or one-time sign-in codes with anyone.</p>
+              <p style="font-size: 13px; color: #facc15; margin: 0;"><strong>Important:</strong> This front-end demo stores community content, reports, and bans in browser storage. It cannot securely enforce bans or send reports to the developer across devices. A production app needs a trusted backend, server-checked authorization, database security rules, and rate limits. Never store passwords or private secrets in browser storage.</p>
+            </div>
+          </div>
+        </details>
+
+        <!-- App development information -->
+        <details id="appDevelopmentSection">
+          <summary>
+            <span>📱 App Development</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="safety-card">
+              <h4 style="margin-top: 0; color: #00d9ff;">How Apps Are Built</h4>
+              <p style="font-size: 14px; color: #cbd5e1;">App development turns an idea into software people can use. Developers plan, build, test, and improve their apps over time.</p>
+              <div class="safety-rules-grid">
+                <div class="safety-rule-item">
+                  <h5>💡 Plan the Idea</h5>
+                  <p>Identify the problem the app solves, who it is for, and the most useful features for a first version.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🎨 Design the Experience</h5>
+                  <p>Create clear screens and simple navigation that work well on different devices and for different users.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>⌨️ Build and Test</h5>
+                  <p>Write the app, test its features on different screen sizes, and fix issues before sharing it with users.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🚀 Improve Responsibly</h5>
+                  <p>Listen to feedback, maintain the app, protect user data, and add features carefully as needs change.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Help request form -->
+        <details id="helpRequestSection">
+          <summary>
+            <span>🆘 Request Help</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="help-request-card">
+              <p>When the Firebase email function is configured, your request is sent directly to the developer’s Gmail. Otherwise, an email draft opens for you to send. The developer can reply to your address. Don’t include passwords or sensitive information.</p>
+              <form id="helpRequestForm" class="help-request-form">
+                <div class="form-group">
+                  <label for="helpName">Your name</label>
+                  <input id="helpName" name="name" type="text" maxlength="80" autocomplete="name" required />
+                </div>
+                <div class="form-group">
+                  <label for="helpEmail">Your email</label>
+                  <input id="helpEmail" name="email" type="email" maxlength="120" autocomplete="email" required />
+                </div>
+                <div class="form-group">
+                  <label for="helpTopic">What do you need help with?</label>
+                  <select id="helpTopic" name="topic" required>
+                    <option value="Account or sign-in">Account or sign-in</option>
+                    <option value="Community, chat, or moderation">Community, chat, or moderation</option>
+                    <option value="Website bug or feature request">Website bug or feature request</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="helpMessage">Describe your request</label>
+                  <textarea id="helpMessage" name="message" rows="4" maxlength="1500" required placeholder="Tell us what happened and what you need help with."></textarea>
+                </div>
+                <button type="submit" class="btn-primary">✉️ Send Help Request</button>
+                <p id="helpRequestStatus" class="help-request-status" role="status" aria-live="polite"></p>
+              </form>
+            </div>
+          </div>
+        </details>
+
+        <!-- 8. Contacts & Support -->
+        <details id="contactsSection">
+          <summary>
+            <span id="contactsTitle">NBA Headquarters & Fan Relations Support</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="contact-card">
+              <ul id="contactsList"></ul>
+            </div>
+          </div>
+        </details>
+
+        <!-- 9. Age & Safety Verification Hub -->
+        <details id="safetyVerificationSection">
+          <summary>
+            <span>🛡️ Community Safety, Age Verification &amp; Fair Play Rules</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="safety-card">
+              <h4 style="margin-top: 0; color: #00d9ff;">NBA Fan Fair Play &amp; Community Code</h4>
+              <p style="font-size: 14px; color: #cbd5e1;">NBA Hub 2026 is committed to providing a secure, harassment-free environment for fans of all franchises.</p>
+              <div class="safety-rules-grid">
+                <div class="safety-rule-item">
+                  <h5>🔞 Age Compliance (13+)</h5>
+                  <p>In accordance with international online safety standards, all registered accounts must be 13 years or older.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🤖 Anti-Bot Verification</h5>
+                  <p>All posts and registrations are secured by anti-bot verification challenges to prevent spam bots and automated scripts.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🤝 Zero Harassment Policy</h5>
+                  <p>Passionate rivalry is encouraged, but hate speech, bullying, or abusive behavior will result in an immediate permanent ban.</p>
+                </div>
+                <div class="safety-rule-item">
+                  <h5>🔒 Developer Moderation</h5>
+                  <p>Active moderation is maintained by Developer Admin (<code>madusha.cmec@gmail.com</code>) with real-time audit tools.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 10. Developer & System Administrator Panel (ONLY for madusha.cmec@gmail.com) -->
+        <details id="adminPanelSection" style="display: none;">
+          <summary style="background: linear-gradient(90deg, #3d2f07, #211905); border: 1px solid #ffd700;">
+            <span style="color: #ffd700;">👑 Developer &amp; System Administrator Control Panel</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="admin-panel-card">
+              <div class="admin-panel-badge-row">
+                <span class="admin-shield">👑 VERIFIED LEAD DEVELOPER &amp; ADMIN: madusha.cmec@gmail.com</span>
+                <span class="admin-active-status">● Full System Privileges Active</span>
+              </div>
+              <p style="font-size: 14px; color: #fef08a; margin: 8px 0 16px 0;">
+                Exclusive dashboard for developer operations, real-time fan moderation, system diagnostics, and JSON configuration.
+              </p>
+
+              <!-- Metrics Row -->
+              <div class="admin-metrics-row">
+                <div class="admin-stat-box">
+                  <span class="stat-number" id="adminTotalPosts">0</span>
+                  <span class="stat-label">Community Posts</span>
+                </div>
+                <div class="admin-stat-box">
+                  <span class="stat-number" id="adminTotalComments">0</span>
+                  <span class="stat-label">Fan Comments</span>
+                </div>
+                <div class="admin-stat-box">
+                  <span class="stat-number" id="adminTotalChatMsgs">0</span>
+                  <span class="stat-label">Live Chat Messages</span>
+                </div>
+                <div class="admin-stat-box">
+                  <span class="stat-number" id="adminAuthMode">Active</span>
+                  <span class="stat-label">System Engine</span>
+                </div>
+              </div>
+
+              <!-- Admin Broadcast Announcement -->
+              <div class="admin-action-box" style="margin-top: 18px;">
+                <h5 style="margin: 0 0 8px 0; color: #ffd700;">📢 Broadcast Global Developer Announcement</h5>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <input id="adminBroadcastInput" type="text" placeholder="Type banner announcement (e.g. '2026 NBA Finals Stream Starting Now!')..." style="flex: 1; min-width: 260px;" />
+                  <button id="adminBroadcastBtn" type="button" class="btn-primary" style="background: #ffd700; color: #040814; font-weight: 700;">
+                    Broadcast
+                  </button>
+                  <button id="adminClearBroadcastBtn" type="button" class="btn-secondary">
+                    Clear Banner
+                  </button>
+                </div>
+              </div>
+
+              <!-- Admin Nickname & Title Assignment Tool -->
+              <div class="admin-action-box" style="margin-top: 14px;">
+                <h5 style="margin: 0 0 8px 0; color: #ffd700;">🏷️ Bestow Member Nicknames &amp; Honorary Titles (Dev Only)</h5>
+                <p style="font-size: 13px; color: #fef08a; margin: 0 0 10px 0;">
+                  As Developer Admin, you can grant custom nicknames and honorary badge titles (e.g., "The Chef", "Clutch King", "MVP Voter", "The Sniper") to any fan.
+                </p>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 10px;">
+                  <div class="form-group">
+                    <label for="adminTargetUserEmail" style="color: #ffd700; font-size: 12px;">Member Email or Name</label>
+                    <input id="adminTargetUserEmail" type="text" placeholder="e.g. curryfan@dubnation.com" />
+                  </div>
+                  <div class="form-group">
+                    <label for="adminCustomNickname" style="color: #ffd700; font-size: 12px;">Custom Nickname</label>
+                    <input id="adminCustomNickname" type="text" placeholder="e.g. The Chef, The Professor" />
+                  </div>
+                  <div class="form-group">
+                    <label for="adminCustomTitleBadge" style="color: #ffd700; font-size: 12px;">Honorary Title Badge</label>
+                    <input id="adminCustomTitleBadge" type="text" placeholder="e.g. 🔥 MVP Voter, 🏆 Hall of Fame" />
+                  </div>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                  <button id="adminSaveNicknameBtn" type="button" class="btn-primary" style="background: #ffd700; color: #050811; font-weight: 700;">
+                    🏷️ Grant Nickname &amp; Badge
+                  </button>
+                  <span id="adminNicknameFeedback" style="font-size: 13px; color: #4ade80; display: none;"></span>
+                </div>
+                <div id="assignedNicknamesList" style="margin-top: 12px; font-size: 12px; color: #cbd5e1;"></div>
+              </div>
+
+              <!-- Admin Ban & Moderation Hub (Dev Only) -->
+              <div class="admin-action-box" style="margin-top: 14px; border: 1px solid rgba(239, 68, 68, 0.4); background: rgba(30, 10, 15, 0.6);">
+                <h5 style="margin: 0 0 8px 0; color: #f87171;">🚫 Community Ban &amp; Member Suspension Hub (Dev Only)</h5>
+                <p style="font-size: 13px; color: #fca5a5; margin: 0 0 10px 0;">
+                  Exclusively for Developer Admin (<code>madusha.cmec@gmail.com</code>). Banned members are permanently blocked from signing in, publishing posts, commenting, or sending live chat messages across the entire platform.
+                </p>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px;">
+                  <div class="form-group">
+                    <label for="adminBanUserEmail" style="color: #f87171; font-size: 12px;">Member Email or ID to Ban</label>
+                    <input id="adminBanUserEmail" type="text" placeholder="e.g. spammer@troll.com" />
+                  </div>
+                  <div class="form-group">
+                    <label for="adminBanReasonSelect" style="color: #f87171; font-size: 12px;">Reason for Ban</label>
+                    <select id="adminBanReasonSelect" style="background: #080a14; color: #fff; border: 1px solid var(--border-color); border-radius: 6px; padding: 8px;">
+                      <option value="Zero Harassment Policy Violation">Zero Harassment Policy Violation</option>
+                      <option value="Automated Bot / Spam Messages">Automated Bot / Spam Messages</option>
+                      <option value="Hate Speech / Toxic Sportsmanship">Hate Speech / Toxic Sportsmanship</option>
+                      <option value="Underage Account (<13)">Underage Account (&lt;13)</option>
+                      <option value="Admin Discretion (Dev Suspension)">Admin Discretion (Dev Suspension)</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                  <button id="adminExecuteBanBtn" type="button" class="btn-danger" style="font-weight: 700;">
+                    🚫 Impose Permanent Ban
+                  </button>
+                  <span id="adminBanFeedback" style="font-size: 13px; color: #4ade80; display: none;"></span>
+                </div>
+                <div id="bannedUsersList" style="margin-top: 14px;"></div>
+              </div>
+
+              <div class="admin-action-box" style="margin-top: 14px; border: 1px solid rgba(0, 217, 255, 0.35);">
+                <h5 style="margin: 0 0 6px 0; color: #00d9ff;">🚩 Member Reports</h5>
+                <p style="font-size: 12px; color: #cbd5e1; margin: 0 0 10px;">Review reports of posts, comments, and chat messages. In this browser-only version, reports are stored on this device and do not reach you from other devices.</p>
+                <div id="adminReportsList" style="font-size: 13px;"></div>
+              </div>
+
+              <!-- Admin Moderation Actions -->
+              <div class="admin-action-box" style="margin-top: 14px;">
+                <h5 style="margin: 0 0 8px 0; color: #ffd700;">🛠️ System Management &amp; Quick Actions</h5>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <button id="adminClearAllChatBtn" type="button" class="btn-danger">
+                    🗑️ Purge Live Chat Stream
+                  </button>
+                  <button id="adminSeedPostsBtn" type="button" class="btn-secondary">
+                    📥 Seed Default Community Posts
+                  </button>
+                  <a href="#jsonManagerSection" class="btn-primary" style="background: linear-gradient(135deg, #00d9ff, #0284c7); color: #040814; text-decoration: none; display: inline-flex; align-items: center; padding: 9px 16px; border-radius: 8px; font-weight: 600;">
+                    📂 Jump to JSON &amp; Config Manager
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 11. JSON Data & Firebase Uploader Section (DEVELOPER ONLY: madusha.cmec@gmail.com) -->
+        <details id="jsonManagerSection" style="display: none;">
+          <summary style="background: #10192e; border: 1px solid rgba(0, 217, 255, 0.4);">
+            <span style="color: #00d9ff;">📂 JSON Data &amp; Firebase Configuration Manager (Dev Only)</span>
+            <span>▼</span>
+          </summary>
+          <div class="section-body">
+            <div class="json-upload-card">
+              <h4 style="margin-top: 0; color: #00d9ff;">Option 1: Upload a .json File</h4>
+              <p style="font-size: 14px; color: #9aa3be;">Upload your <code>firebase-config.json</code> or custom <code>nba-data.json</code> directly from your computer:</p>
+              <input type="file" id="jsonFileInput" accept=".json" style="margin-bottom: 14px; background: #1e2242; padding: 8px; border-radius: 8px; width: 100%; max-width: 420px; border: 1px solid var(--border-color); color: #fff;" />
+
+              <h4 style="margin: 18px 0 8px 0; color: #00d9ff;">Option 2: Paste Raw JSON</h4>
+              <textarea id="jsonTextInput" class="json-area" placeholder='{\n  "apiKey": "AIzaSy...",\n  "projectId": "nba-hub-2026"\n}'></textarea>
+
+              <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px;">
+                <button id="loadJsonBtn" type="button">Apply JSON</button>
+                <button id="loadSampleFirebaseBtn" type="button" class="btn-secondary">Load Sample Firebase Config</button>
+                <button id="loadSampleNbaBtn" type="button" class="btn-secondary">Load Sample NBA Data</button>
+              </div>
+
+              <div id="result" style="margin-top: 15px; font-size: 14px;"></div>
+
+              <h5 style="margin: 18px 0 6px 0; color: #9aa3be;">JSON Loaded Preview:</h5>
+              <pre id="jsonPreview" class="json-preview-box">{}</pre>
+            </div>
+          </div>
+        </details>
+      </main>
+    </div>
+
+    <!-- Firebase Project Credentials Modal -->
+    <div id="firebaseConfigModal" class="modal-overlay" style="display: none;">
+      <div class="modal-content">
+        <h3>⚙️ Firebase Project Configuration</h3>
+        <p style="font-size: 14px; color: #9aa3be; margin-bottom: 12px;">
+          This saves Firebase web config for this browser only. For the hosted site, update the root <code>firebase-config.js</code> so all visitors connect to the same project. Find the config in Firebase Console &gt; Project Settings &gt; General &gt; Your apps.
+          For cross-device chat, enable Cloud Firestore and Storage, then deploy this project's rules with
+          <code>firebase deploy --only firestore:rules,storage</code>.
+          Live AI/email also need server-side secrets. Never paste an OpenAI key or Gmail App Password here.
+        </p>
+        <textarea id="configJsonInput" placeholder='{\n  "apiKey": "AIza...",\n  "authDomain": "my-project.firebaseapp.com",\n  "projectId": "my-project",\n  "storageBucket": "my-project.appspot.com",\n  "messagingSenderId": "123...",\n  "appId": "1:123..."\n}'></textarea>
+        <div class="modal-buttons" style="flex-wrap: wrap;">
+          <button id="switchToDemoBtn" type="button" class="btn-secondary" style="background: rgba(0, 217, 255, 0.15); color: #00d9ff; border-color: #00d9ff;">⚡ Switch to Sandbox Demo</button>
+          <button id="closeConfigBtn" type="button" class="btn-secondary">Cancel</button>
+          <button id="saveConfigBtn" type="button">Save Firebase Config</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dev Verification Questions Modal -->
+    <div id="devQuestionsModal" class="modal-overlay" style="display: none;">
+      <div class="modal-content">
+        <h3>👑 Dev Verification</h3>
+        <p style="font-size: 14px; color: #9aa3be; margin-bottom: 12px;">
+          To access dev features, please answer these security questions.
+        </p>
+        <div class="dev-questions">
+          <div class="question-item">
+            <label for="devQ1">1. What is Your Favourite Type of food?</label>
+            <input id="devQ1" type="text" placeholder="Enter your answer" />
+          </div>
+          <div class="question-item">
+            <label for="devQ2">2. What is ur surname?</label>
+            <input id="devQ2" type="text" placeholder="Enter your answer" />
+          </div>
+          <div class="question-item">
+            <label for="devQ3">3. Who is ur best friend?</label>
+            <input id="devQ3" type="text" placeholder="Enter your answer" />
+          </div>
+        </div>
+        <div class="modal-buttons" style="flex-wrap: wrap;">
+          <button id="closeDevQuestionsBtn" type="button" class="btn-secondary">Cancel</button>
+          <button id="submitDevQuestionsBtn" type="button">Submit Answers</button>
+        </div>
+      </div>
+    </div>
+    <h6 class = "json-preview-box">Pro Handle tips that the dev(me) used and became a pro(only 1 needed it was Shooting distance) after this in my tenth month i started shooting free shots</h6>
+    <iframe class="dev-shared-video" width="560" height="315" src="https://www.youtube-nocookie.com/embed/x-nES0lQCGk" title="Basketball tips video" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+    <h1 class = "json-preview-box">About dev</h1>
+    <img src="https://uploads.onecompiler.io/44q52vut9/1787387892246/2bdf10b6-197b-4930-9af4-7231c5f24b21.jpg" alt="Description of the image" width="500">
+    <p class = "json-preview-box">He, is, the, 11, month, pro, He never gives up also his still 11 months into basketball, he is 10 years old, his birthday is at december 31st 2016, the dev is litterlly a pro at basketball, and his dream is to join the NBA by going to LA and going to a good school and etc.</p>
+
+    <!-- Footer -->
+    <footer>
+      <p>&copy; 2026 NBA Hub 2026. Official Fan & Information Resource. Designed with Firebase Authentication.</p>
+    </footer>
+
+    <!-- Google Identity Services -->
+    <script id="googleIdentityScript" src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- Public Firebase web-app config (no provider secrets) -->
+    <script src="firebase-config.js"></script>
+
+    <!-- App Scripts (ES Module) -->
+    <script type="module" src="script.js"></script>
+
+  </body>
+</html>
 
 
 

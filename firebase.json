@@ -1,4 +1,16 @@
 {
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "functions/**",
+      "firestore.rules",
+      "storage.rules",
+      "firebase-debug.log"
+    ]
+  },
   "functions": {
     "source": "functions"
   },
