@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NBA Hub 2026 - Official Hub & Firebase Member Portal</title>
+    <title>NBA Hub - Official Hub & Firebase Member Portal</title>
     <meta name="google-site-verification" content="M6hXL-2ApcqZEd_Rqv_rIvcO62gTeU_LUJmOXgXob8k" />
-    <meta name="description" content="NBA Hub 2026 with real-time news, player rosters, arenas & maps, merchandise store, multi-language support, and Firebase Authentication." />
-    <meta property="og:title" content="NBA Hub 2026 - Official Hub & Firebase Member Portal" />
-    <meta property="og:description" content="NBA Hub 2026 with real-time news, player rosters, arenas & maps, merchandise store, multi-language support, and Firebase Authentication." />
+    <meta name="description" content="NBA Hub with real-time news, player rosters, arenas & maps, merchandise store, multi-language support, and Firebase Authentication." />
+    <meta property="og:title" content="NBA Hub - Official Hub & Firebase Member Portal" />
+    <meta property="og:description" content="NBA Hub with real-time news, player rosters, arenas & maps, merchandise store, multi-language support, and Firebase Authentication." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="style.css" />
@@ -16,7 +16,7 @@
     <!-- Top Navigation Bar -->
     <nav class="navbar">
       <div class="logo-wrapper">
-        <span class="logo-badge">NBA 2026</span>
+        <span class="logo-badge">NBA</span>
         <a href="#content" class="logo">NBA HUB</a>
       </div>
 
@@ -36,6 +36,7 @@
         <li><a href="#storeSection">Store</a></li>
         <li><a href="#cyberSecuritySection">Cybersecurity</a></li>
         <li><a href="#appDevelopmentSection">App Development</a></li>
+        <li><a href="#settingsSection">⚙️ Settings</a></li>
         <li id="navAdminLink" style="display: none;"><a href="#adminPanelSection" style="color: #ffd700; font-weight: 700;">👑 Dev Admin</a></li>
         <li id="navJsonLink" style="display: none;"><a href="#jsonManagerSection" style="color: #00d9ff;">📂 JSON Config</a></li>
       </ul>
@@ -50,8 +51,7 @@
     <!-- Main Header -->
     <header>
       <div class="header-banner">
-        <h1 id="mainTitle">NBA Hub 2026</h1>
-        <h1 id="mainTitle">By Ranaweera</h1>
+        <h1 id="mainTitle">NBA Hub</h1>
         <p id="factPara">Current NBA Fact: <span id="nbaFact" style="color: #00d9ff; font-weight: 600;">The NBA was founded in 1946 as the Basketball Association of America (BAA).</span></p>
         <p id="currentTime" style="margin-top: 8px; font-weight: 500;"></p>
         <div id="adminAnnouncementBanner" style="display: none; margin: 10px auto 0; max-width: 820px; padding: 8px 14px; background: rgba(234, 179, 8, 0.15); border: 1px solid #eab308; border-radius: 8px; color: #fef08a; font-size: 14px; font-weight: 500;"></div>
@@ -63,11 +63,17 @@
           <h3>
             <span>🏀</span> NBA Member Authentication
           </h3>
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
             <span id="adminSessionBadge" class="auth-mode-badge" style="display: none; background: rgba(234, 179, 8, 0.2); color: #ffd700; border: 1px solid #ffd700;">👑 Lead Dev &amp; Admin</span>
             <span id="authModeIndicator" class="auth-mode-badge demo">⚡ Instant Sandbox Mode</span>
             <span id="authStatusBadge" class="auth-status-badge">○ Guest Mode</span>
+            <span id="memberCountBadge" class="auth-mode-badge" title="Unique accounts registered or seen on this browser">👥 Members here: <strong id="memberCount">0</strong></span>
+            <span id="onlineMemberCountBadge" class="auth-mode-badge" title="Unique members currently active on this browser">🟢 Online here: <strong id="onlineMemberCount">0</strong></span>
           </div>
+        </div>
+        <div class="auth-timezone-control">
+          <label for="signInTimeZoneSelect">🕒 Time zone near sign in:</label>
+          <select id="signInTimeZoneSelect" aria-label="Choose time zone near sign in"></select>
         </div>
 
         <!-- 1. SIGN IN FORM -->
@@ -170,6 +176,7 @@
                   <span id="devAdminProfileBadge" class="fan-badge" style="display: none; background: rgba(234, 179, 8, 0.2); color: #ffd700; border-color: #ffd700;">👑 Dev &amp; Admin</span>
                   <span id="userFavTeamBadge" class="fan-badge">🛡️ Team: All-NBA</span>
                   <span id="userSafetyVerifiedBadge" class="fan-badge" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border-color: rgba(34, 197, 94, 0.4);">✓ 13+ &amp; Safety Verified</span>
+                  <span id="memberPresenceBadge" class="fan-badge" aria-live="polite">● Online</span>
                   <span id="emailVerificationStatus" class="verification-tag unverified">
                     ⚠ Email Not Verified
                   </span>
@@ -286,47 +293,6 @@
       </div>
       <div id="searchResults" style="display: none;"></div>
 
-      <div class="controls-container">
-        <div class="control-item">
-          <label id="timeZoneLabel" for="timeZoneSelect">Select Time Zone:</label>
-          <select id="timeZoneSelect">
-            <option value="America/New_York">US Eastern Time (ET)</option>
-            <option value="America/Chicago">US Central Time (CT)</option>
-            <option value="America/Denver">US Mountain Time (MT)</option>
-            <option value="America/Los_Angeles" selected>US Pacific Time (PT)</option>
-            <option value="America/Mexico_City">Mexico City Time</option>
-            <option value="America/Sao_Paulo">Brazil Time (BRT)</option>
-            <option value="Europe/London">UK Time (GMT/BST)</option>
-            <option value="Europe/Paris">France Time (CET)</option>
-            <option value="Europe/Berlin">Germany Time (CET)</option>
-            <option value="Europe/Moscow">Russia Time (MSK)</option>
-            <option value="Africa/Cairo">Egypt Time</option>
-            <option value="Africa/Johannesburg">South Africa Time</option>
-            <option value="Asia/Dubai">UAE Time (GST)</option>
-            <option value="Asia/Kolkata">India Time (IST)</option>
-            <option value="Asia/Colombo">Sri Lanka Time (IST)</option>
-            <option value="Asia/Shanghai">China Time (CST)</option>
-            <option value="Asia/Tokyo">Japan Time (JST)</option>
-            <option value="Asia/Seoul">South Korea Time (KST)</option>
-            <option value="Australia/Sydney">Australia Time (AEST)</option>
-            <option value="Pacific/Auckland">New Zealand Time (NZST)</option>
-            <option value="UTC">UTC (Universal)</option>
-          </select>
-        </div>
-
-        <div class="control-item">
-          <label id="languageLabel" for="languageSelect">Select Language:</label>
-          <select id="languageSelect">
-            <option value="en" selected>English</option>
-            <option value="es">Español</option>
-            <option value="fr">Français</option>
-            <option value="de">Deutsch</option>
-            <option value="pt">Português</option>
-            <option value="ja">日本語</option>
-            <option value="si">සිංහල</option>
-          </select>
-        </div>
-      </div>
     </header>
 
     <!-- Main Container Layout -->
@@ -355,6 +321,7 @@
           <li><a href="#appDevelopmentSection">📱 App Development</a></li>
           <li><a href="#safetyVerificationSection">🛡️ Safety &amp; Age Rules</a></li>
           <li><a href="#contactsSection">📞 HQ &amp; Help Center</a></li>
+          <li><a href="#settingsSection">⚙️ Settings</a></li>
           <li id="sidebarAdminLink" style="display: none;"><a href="#adminPanelSection" style="color: #ffd700; font-weight: 700;">👑 Dev Admin Panel</a></li>
           <li id="sidebarJsonManagerLink" style="display: none;"><a href="#jsonManagerSection" style="color: #00d9ff;">📂 JSON Manager</a></li>
         </ul>
@@ -632,6 +599,7 @@ npm --prefix functions install</code></pre>
                 ➕ Create Post / Ask Question
               </button>
             </div>
+            <p class="community-count-note">Post views, member totals, and online presence are counted on this browser only. Shared totals and cross-device presence need a connected backend.</p>
 
             <!-- Create Post Form (Collapsible) -->
             <div id="createPostForm" class="create-post-card" style="display: none;">
@@ -972,7 +940,7 @@ npm --prefix functions install</code></pre>
           <div class="section-body">
             <div class="safety-card">
               <h4 style="margin-top: 0; color: #00d9ff;">NBA Fan Fair Play &amp; Community Code</h4>
-              <p style="font-size: 14px; color: #cbd5e1;">NBA Hub 2026 is committed to providing a secure, harassment-free environment for fans of all franchises.</p>
+              <p style="font-size: 14px; color: #cbd5e1;">NBA Hub is committed to providing a secure, harassment-free environment for fans of all franchises.</p>
               <div class="safety-rules-grid">
                 <div class="safety-rule-item">
                   <h5>🔞 Age Compliance (13+)</h5>
@@ -1177,6 +1145,24 @@ npm --prefix functions install</code></pre>
           <button id="closeConfigBtn" type="button" class="btn-secondary">Cancel</button>
           <button id="saveConfigBtn" type="button">Save Firebase Config</button>
         </div>
+
+      </div>
+    </div>
+
+    <div id="publicProfileModal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="publicProfileTitle">
+      <div class="modal-content public-profile-modal">
+        <button id="closePublicProfileBtn" type="button" class="btn-secondary public-profile-close" aria-label="Close profile">✕</button>
+        <h3 id="publicProfileTitle">🏀 Fan Profile</h3>
+        <div class="public-profile-heading">
+          <div id="publicProfileAvatar" class="profile-avatar" aria-hidden="true">🏀</div>
+          <div>
+            <h4 id="publicProfileName"></h4>
+            <span id="publicProfileStatus" class="fan-badge"></span>
+          </div>
+        </div>
+        <p><strong>Favorite team:</strong> <span id="publicProfileTeam"></span></p>
+        <p><strong>Fan bio:</strong> <span id="publicProfileBio"></span></p>
+        <p class="public-profile-privacy">Only public profile details are shown. Email addresses and passwords are never displayed here.</p>
       </div>
     </div>
 
@@ -1213,9 +1199,71 @@ npm --prefix functions install</code></pre>
     <img src="https://uploads.onecompiler.io/44q52vut9/1787387892246/2bdf10b6-197b-4930-9af4-7231c5f24b21.jpg" alt="Description of the image" width="500">
     <p class = "json-preview-box">He, is, the, 11, month, pro, He never gives up also his still 11 months into basketball, he is 10 years old, his birthday is at december 31st 2016, the dev is litterlly a pro at basketball, and his dream is to join the NBA by going to LA and going to a good school and etc.</p>
 
+    <section class="creator-note" aria-labelledby="creatorNoteTitle">
+      <h2 id="creatorNoteTitle">A Note from the Creator</h2>
+      <blockquote>“When I built this website I first failed to upload it and by learning and learning I never gave up and in this day I have succeeded.”</blockquote>
+      <p><strong>What I’m a pro at:</strong> Basketball, software engineering, chess, math, and more.</p>
+    </section>
+
+    <details id="settingsSection" class="bottom-settings" open>
+      <summary><span>⚙️ Settings</span><span>▼</span></summary>
+      <div class="section-body">
+        <p>Choose your time zone, language, and background. Time zone and background choices are saved in this browser.</p>
+        <div class="controls-container">
+          <div class="control-item">
+            <label id="timeZoneLabel" for="timeZoneSelect">Select Time Zone:</label>
+            <select id="timeZoneSelect">
+              <option value="America/New_York">US Eastern Time (ET)</option>
+              <option value="America/Chicago">US Central Time (CT)</option>
+              <option value="America/Denver">US Mountain Time (MT)</option>
+              <option value="America/Los_Angeles" selected>US Pacific Time (PT)</option>
+              <option value="America/Mexico_City">Mexico City Time</option>
+              <option value="America/Sao_Paulo">Brazil Time (BRT)</option>
+              <option value="Europe/London">UK Time (GMT/BST)</option>
+              <option value="Europe/Paris">France Time (CET)</option>
+              <option value="Europe/Berlin">Germany Time (CET)</option>
+              <option value="Europe/Moscow">Russia Time (MSK)</option>
+              <option value="Africa/Cairo">Egypt Time</option>
+              <option value="Africa/Johannesburg">South Africa Time</option>
+              <option value="Asia/Dubai">UAE Time (GST)</option>
+              <option value="Asia/Kolkata">India Time (IST)</option>
+              <option value="Asia/Colombo">Sri Lanka Time (IST)</option>
+              <option value="Asia/Shanghai">China Time (CST)</option>
+              <option value="Asia/Tokyo">Japan Time (JST)</option>
+              <option value="Asia/Seoul">South Korea Time (KST)</option>
+              <option value="Australia/Sydney">Australia Time (AEST)</option>
+              <option value="Pacific/Auckland">New Zealand Time (NZST)</option>
+              <option value="UTC">UTC (Universal)</option>
+            </select>
+          </div>
+          <div class="control-item">
+            <label id="languageLabel" for="languageSelect">Select Language:</label>
+            <select id="languageSelect">
+              <option value="en" selected>English</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="pt">Português</option>
+              <option value="ja">日本語</option>
+              <option value="si">සිංහල</option>
+            </select>
+          </div>
+          <div class="control-item">
+            <label for="themeSelect">Background:</label>
+            <select id="themeSelect" aria-label="Choose page background">
+              <option value="default">Default</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </details>
+
     <!-- Footer -->
     <footer>
-      <p>&copy; 2026 NBA Hub 2026. Official Fan & Information Resource. Designed with Firebase Authentication.</p>
+      <p>&copy; 2026 NBA Hub. Official Fan &amp; Information Resource. Designed with Firebase Authentication.</p>
+      <p class="site-created-date">Site created: December 12, 2026.</p>
     </footer>
 
     <!-- Public Firebase web-app config (no provider secrets) -->

@@ -53,7 +53,7 @@ import {
  * ----------------------------------------------------- */
 export const translations = {
   en: {
-    mainTitle: "NBA Hub 2026",
+    mainTitle: "NBA Hub",
     factPara: "Current NBA Fact:",
     nbaFact: "The NBA was founded in 1946 as the Basketball Association of America (BAA).",
     timeZoneLabel: "Select Time Zone:",
@@ -212,7 +212,7 @@ export const translations = {
     ]
   },
   es: {
-    mainTitle: "Centro NBA 2026",
+    mainTitle: "Centro NBA",
     factPara: "Hecho Actual de la NBA:",
     nbaFact: "La NBA se fundó en 1946 como la Asociación de Baloncesto de América (BAA).",
     timeZoneLabel: "Seleccionar Zona Horaria:",
@@ -227,7 +227,7 @@ export const translations = {
     contactsTitle: "Sede de la NBA y Atención al Aficionado"
   },
   fr: {
-    mainTitle: "Centre NBA 2026",
+    mainTitle: "Centre NBA",
     factPara: "Fait Actuel de la NBA:",
     nbaFact: "La NBA a été fondée en 1946 sous le nom de Basketball Association of America.",
     timeZoneLabel: "Sélectionner Fuseau Horaire:",
@@ -242,7 +242,7 @@ export const translations = {
     contactsTitle: "Siège NBA & Service Fan"
   },
   de: {
-    mainTitle: "NBA-Hub 2026",
+    mainTitle: "NBA-Hub",
     factPara: "Aktueller NBA-Fakt:",
     nbaFact: "Die NBA wurde 1946 als Basketball Association of America gegründet.",
     timeZoneLabel: "Zeitzone auswählen:",
@@ -257,7 +257,7 @@ export const translations = {
     contactsTitle: "NBA-Zentrale & Kundenservice"
   },
   pt: {
-    mainTitle: "Hub da NBA 2026",
+    mainTitle: "Hub da NBA",
     factPara: "Fato Atual da NBA:",
     nbaFact: "A NBA foi fundada em 1946 como a Basketball Association of America.",
     timeZoneLabel: "Selecionar Fuso Horário:",
@@ -272,7 +272,7 @@ export const translations = {
     contactsTitle: "Sede da NBA & Atendimento"
   },
   ja: {
-    mainTitle: "NBAハブ 2026",
+    mainTitle: "NBAハブ",
     factPara: "現在のNBAの事実:",
     nbaFact: "NBAは1946年にアメリカ・バスケットボール協会（BAA）として創設されました。",
     timeZoneLabel: "タイムゾーンを選択:",
@@ -287,7 +287,7 @@ export const translations = {
     contactsTitle: "NBA本部・カスタマーサポート"
   },
   si: {
-    mainTitle: "NBA හබ් 2026",
+    mainTitle: "NBA හබ්",
     factPara: "වර්තමාන NBA කරුණ:",
     nbaFact: "NBA ලීගය 1946 දී ඇමරිකානු පැසිපන්දු සංගමය (BAA) ලෙස ආරම්භ විය.",
     timeZoneLabel: "කාල කලාපය තෝරන්න:",
@@ -677,6 +677,88 @@ export function saveUserProfileMeta(uid, meta) {
     console.error("Could not save profile metadata:", e);
     return meta;
   }
+}
+
+function updateMemberCount(user, isLive) {
+  const countEl = document.getElementById("memberCount");
+  if (!countEl) return;
+
+  if (user && isLive) {
+    try {
+      const savedMembers = JSON.parse(localStorage.getItem("nba_seen_members_v1") || "[]");
+      const members = Array.isArray(savedMembers) ? savedMembers : [];
+      const memberId = user.uid || String(user.email || "").toLowerCase();
+      if (memberId && !members.includes(memberId)) {
+        members.push(memberId);
+        localStorage.setItem("nba_seen_members_v1", JSON.stringify(members));
+      }
+    } catch (error) {
+      console.warn("Could not update the browser-local member count:", error);
+    }
+  }
+
+  let count = 0;
+  if (isLive) {
+    try {
+      const savedMembers = JSON.parse(localStorage.getItem("nba_seen_members_v1") || "[]");
+      count = Array.isArray(savedMembers) ? savedMembers.length : 0;
+    } catch (error) {
+      console.warn("Could not read the browser-local member count:", error);
+    }
+  } else {
+    count = Object.keys(SandboxAuth.getUsers()).length;
+  }
+  countEl.textContent = String(count);
+}
+
+const ONLINE_PRESENCE_PREFIX = "nba_online_member_v1_";
+const onlinePresenceSessionId = `tab_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+function getOnlineMemberIds() {
+  const onlineIds = new Set();
+  const minimumLastSeen = Date.now() - 90000;
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !key.startsWith(ONLINE_PRESENCE_PREFIX)) continue;
+      const entry = JSON.parse(localStorage.getItem(key) || "null");
+      if (entry && typeof entry.memberId === "string" && entry.lastSeen >= minimumLastSeen) {
+        onlineIds.add(entry.memberId);
+      } else if (entry) {
+        localStorage.removeItem(key);
+        index -= 1;
+      }
+    }
+  } catch (error) {
+    console.warn("Could not read browser-local online member status:", error);
+  }
+  return onlineIds;
+}
+
+function refreshOnlineMemberCount() {
+  const countEl = document.getElementById("onlineMemberCount");
+  if (countEl) countEl.textContent = String(getOnlineMemberIds().size);
+}
+
+function updateOnlinePresence(user) {
+  const presenceKey = `${ONLINE_PRESENCE_PREFIX}${onlinePresenceSessionId}`;
+  const memberId = user ? user.uid || String(user.email || "").toLowerCase() : null;
+  try {
+    if (memberId) {
+      localStorage.setItem(presenceKey, JSON.stringify({ memberId, lastSeen: Date.now() }));
+    } else {
+      localStorage.removeItem(presenceKey);
+    }
+  } catch (error) {
+    console.warn("Could not update browser-local online member status:", error);
+  }
+  refreshOnlineMemberCount();
+}
+
+function getActiveUser() {
+  return getAuthMode() === "firebase" && liveFirebaseAvailable && firebaseAuth
+    ? firebaseAuth.currentUser
+    : SandboxAuth.getCurrentUser();
 }
 
 /* -----------------------------------------------------
@@ -1452,6 +1534,7 @@ export function setupAuthListeners() {
 
   // 7. OBSERVE AUTH STATE (UNIFIED)
   const handleAuthChange = async (user) => {
+    updateOnlinePresence(user);
     const authStatusBadge = document.getElementById("authStatusBadge");
 
     const adminSection = document.getElementById("adminPanelSection");
@@ -1477,6 +1560,7 @@ export function setupAuthListeners() {
     }
 
     if (user) {
+      updateMemberCount(user, useLive);
       if (loginForm) loginForm.style.display = "none";
       if (registerForm) registerForm.style.display = "none";
       if (profileCard) profileCard.style.display = "block";
@@ -1486,6 +1570,7 @@ export function setupAuthListeners() {
       const profileAvatar = document.getElementById("profileAvatar");
       const userFavTeamBadge = document.getElementById("userFavTeamBadge");
       const userBioText = document.getElementById("userBioText");
+      const memberPresenceBadge = document.getElementById("memberPresenceBadge");
       const emailVerificationStatus = document.getElementById("emailVerificationStatus");
       const resendBtn = document.getElementById("resendVerificationBtn");
 
@@ -1499,6 +1584,11 @@ export function setupAuthListeners() {
       if (userEmailEl) userEmailEl.textContent = user.email || "";
       if (userFavTeamBadge) userFavTeamBadge.textContent = "🛡️ Team: " + favTeam;
       if (userBioText) userBioText.textContent = `"${bio}"`;
+      if (memberPresenceBadge) {
+        memberPresenceBadge.textContent = "● Online";
+        memberPresenceBadge.classList.add("presence-online");
+        memberPresenceBadge.classList.remove("presence-offline");
+      }
 
       if (profileAvatar) {
         if (photo && (photo.startsWith("data:image") || photo.startsWith("http"))) {
@@ -1565,6 +1655,7 @@ export function setupAuthListeners() {
         authStatusBadge.style.borderColor = isDev ? "#ffd700" : "#4ade80";
       }
     } else {
+      updateMemberCount(null, useLive);
       if (profileCard) profileCard.style.display = "none";
       if (registerForm) registerForm.style.display = "none";
       if (loginForm) loginForm.style.display = "block";
@@ -2167,7 +2258,7 @@ var DEFAULT_CHAT_MESSAGES = [
     email: "marcus@bostonfan.com",
     avatar: "☘️",
     favTeam: "Boston Celtics",
-    text: "Welcome to NBA Hub 2026 Live Chat! Who has the best perimeter defense this season?",
+    text: "Welcome to NBA Hub Live Chat! Who has the best perimeter defense this season?",
     image: "https://media.giphy.com/media/l0HlHJGHe3yAMhdQY/giphy.gif",
     timestamp: "10:14 AM",
     isDev: false
@@ -2178,7 +2269,7 @@ var DEFAULT_CHAT_MESSAGES = [
     email: DEV_ADMIN_EMAIL,
     avatar: "👑",
     favTeam: "All-NBA / League Fan",
-    text: "Official NBA Hub 2026 Courtside Chat is live! You can now send GIFs and images right into the chat. Keep discussions friendly! 🏀🔥",
+    text: "Official NBA Hub Courtside Chat is live! You can now send GIFs and images right into the chat. Keep discussions friendly! 🏀🔥",
     image: null,
     timestamp: "10:15 AM",
     isDev: true
@@ -2578,6 +2669,7 @@ export function setupLiveChat() {
  * ----------------------------------------------------- */
 var POSTS_STORAGE_KEY = "nba_hub_community_posts_v3";
 var FEEDBACK_STORAGE_KEY = "nba_hub_feedback_v1";
+var viewedPostIdsThisPage = new Set();
 
 var DEFAULT_POSTS = [
   {
@@ -2713,6 +2805,27 @@ export function renderCommunityPosts(filter = currentFilter) {
 
   const allPosts = getCommunityPosts();
   const posts = filter === "all" ? allPosts : allPosts.filter(p => p.type === filter);
+  let viewsUpdated = false;
+  posts.forEach(post => {
+    const viewKey = String(post.id);
+    let hasViewed = viewedPostIdsThisPage.has(viewKey);
+    try {
+      hasViewed = hasViewed || sessionStorage.getItem(`nba_post_viewed_${viewKey}`) === "1";
+    } catch (error) {
+      console.warn("Could not read the post view session:", error);
+    }
+    if (!hasViewed) {
+      post.views = Math.max(0, Number(post.views) || 0) + 1;
+      viewedPostIdsThisPage.add(viewKey);
+      try {
+        sessionStorage.setItem(`nba_post_viewed_${viewKey}`, "1");
+      } catch (error) {
+        console.warn("Could not save the post view session:", error);
+      }
+      viewsUpdated = true;
+    }
+  });
+  if (viewsUpdated) saveCommunityPosts(allPosts);
 
   const currentUser = (getAuthMode() === "firebase" && liveFirebaseAvailable && firebaseAuth)
     ? firebaseAuth.currentUser
@@ -2740,7 +2853,7 @@ export function renderCommunityPosts(filter = currentFilter) {
     }[post.type] || "🏀 Discussion";
 
     // Author with nickname & honorary title
-    const authorHtml = renderUserBadgeAndNickname(post.authorEmail, post.authorName);
+    const authorHtml = `<button type="button" class="profile-open-btn" data-postid="${escapeHtml(post.id)}" aria-label="View ${escapeHtml(post.authorName || "fan")} public profile">${renderUserBadgeAndNickname(post.authorEmail, post.authorName)}</button>`;
 
     // Image container if image is present
     const imageHtml = post.image ? `
@@ -2765,7 +2878,7 @@ export function renderCommunityPosts(filter = currentFilter) {
     const dislikeActive = userVote === "dislike" ? "active" : "";
 
     const commentsListHtml = (post.comments || []).map(c => {
-      const commentAuthorHtml = renderUserBadgeAndNickname(c.authorEmail, c.authorName);
+      const commentAuthorHtml = `<button type="button" class="profile-open-btn" data-postid="${escapeHtml(post.id)}" data-commentid="${escapeHtml(c.id)}" aria-label="View ${escapeHtml(c.authorName || "fan")} public profile">${renderUserBadgeAndNickname(c.authorEmail, c.authorName)}</button>`;
       return `
         <div class="comment-row">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -2822,6 +2935,7 @@ export function renderCommunityPosts(filter = currentFilter) {
             <button type="button" class="btn-secondary toggle-comments-btn" data-id="${post.id}" style="padding: 5px 12px; font-size: 13px;">
               💬 Comments (${commentsCount})
             </button>
+            <span class="post-view-count" aria-label="${Math.max(0, Number(post.views) || 0)} views">👁️ Views: ${Math.max(0, Number(post.views) || 0)}</span>
           </div>
 
           ${canDelete ? `
@@ -2937,6 +3051,80 @@ export function renderCommunityPosts(filter = currentFilter) {
   });
 }
 
+function setupPublicProfileModal() {
+  const modal = document.getElementById("publicProfileModal");
+  const closeBtn = document.getElementById("closePublicProfileBtn");
+  if (!modal || !closeBtn) return;
+
+  const close = () => {
+    modal.style.display = "none";
+  };
+  closeBtn.addEventListener("click", close);
+  modal.addEventListener("click", event => {
+    if (event.target === modal) close();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && modal.style.display !== "none") close();
+  });
+  document.addEventListener("click", event => {
+    const profileButton = event.target instanceof Element
+      ? event.target.closest(".profile-open-btn")
+      : null;
+    if (!profileButton) return;
+
+    const post = getCommunityPosts().find(item => item.id === profileButton.dataset.postid);
+    if (!post) return;
+    const comment = profileButton.dataset.commentid
+      ? (post.comments || []).find(item => item.id === profileButton.dataset.commentid)
+      : null;
+    const profile = comment
+      ? {
+          userId: comment.authorUserId,
+          name: comment.authorName,
+          team: comment.authorTeam,
+          bio: comment.authorBio,
+          avatar: comment.authorAvatar,
+          photo: comment.authorPhoto
+        }
+      : {
+          userId: post.userId,
+          name: post.authorName,
+          team: post.authorTeam,
+          bio: post.authorBio,
+          avatar: post.authorAvatar,
+          photo: post.authorPhoto
+        };
+
+    const nameEl = document.getElementById("publicProfileName");
+    const teamEl = document.getElementById("publicProfileTeam");
+    const bioEl = document.getElementById("publicProfileBio");
+    const avatarEl = document.getElementById("publicProfileAvatar");
+    const statusEl = document.getElementById("publicProfileStatus");
+    if (nameEl) nameEl.textContent = profile.name || "NBA Fan";
+    if (teamEl) teamEl.textContent = profile.team || "All-NBA / League Fan";
+    if (bioEl) bioEl.textContent = profile.bio || "No fan bio added.";
+    if (avatarEl) {
+      avatarEl.replaceChildren();
+      if (profile.photo && (/^https:\/\//i.test(profile.photo) || /^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(profile.photo))) {
+        const image = document.createElement("img");
+        image.src = profile.photo;
+        image.alt = "";
+        avatarEl.appendChild(image);
+      } else {
+        avatarEl.textContent = profile.avatar || (profile.name || "N").charAt(0).toUpperCase();
+      }
+    }
+    const isOnlineHere = Boolean(profile.userId && getOnlineMemberIds().has(profile.userId));
+    if (statusEl) {
+      statusEl.textContent = isOnlineHere ? "● Online (this browser)" : "○ Offline (not signed in here)";
+      statusEl.classList.toggle("presence-online", isOnlineHere);
+      statusEl.classList.toggle("presence-offline", !isOnlineHere);
+    }
+    modal.style.display = "flex";
+    closeBtn.focus();
+  });
+}
+
 export function voteCommunityPost(postId, type) {
   const currentUser = (getAuthMode() === "firebase" && liveFirebaseAvailable && firebaseAuth)
     ? firebaseAuth.currentUser
@@ -3014,10 +3202,13 @@ export function addCommentToPost(postId, commentText) {
     if (!post.comments) post.comments = [];
     post.comments.push({
       id: "c_" + Date.now(),
+      authorUserId: currentUser.uid,
       authorName: currentUser.displayName || currentUser.email.split("@")[0],
       authorEmail: currentUser.email,
       authorTeam: meta.favoriteTeam || "All-NBA / League Fan",
       authorAvatar: meta.photoURL && meta.photoURL.length <= 4 ? meta.photoURL : (currentUser.displayName?.charAt(0) || "🏀"),
+      authorPhoto: meta.photoURL || currentUser.photoURL || "",
+      authorBio: meta.bio || "",
       text: clean,
       timestamp: dateStr
     });
@@ -3329,7 +3520,10 @@ export function setupCommunityPosts() {
       authorEmail: currentUser.email,
       authorTeam: meta.favoriteTeam || "All-NBA / League Fan",
       authorAvatar: meta.photoURL && meta.photoURL.length <= 4 ? meta.photoURL : (currentUser.displayName?.charAt(0) || "🏀"),
+      authorPhoto: meta.photoURL || currentUser.photoURL || "",
+      authorBio: meta.bio || "",
       timestamp: dateStr,
+      views: 0,
       likes: 1,
       dislikes: 0,
       userVotes: {
@@ -3808,6 +4002,35 @@ export function setupAdminPanel() {
  * 15. BOOTSTRAP APP
  * ----------------------------------------------------- */
 document.addEventListener("DOMContentLoaded", () => {
+  const themeSelect = document.getElementById("themeSelect");
+  const savedTheme = localStorage.getItem("nba_hub_theme");
+  const supportedThemes = ["default", "dark", "light"];
+  const initialTheme = supportedThemes.includes(savedTheme) ? savedTheme : "default";
+  if (themeSelect) {
+    themeSelect.value = initialTheme;
+    if (initialTheme !== "default") document.body.dataset.theme = initialTheme;
+    themeSelect.addEventListener("change", () => {
+      const selectedTheme = supportedThemes.includes(themeSelect.value) ? themeSelect.value : "default";
+      if (selectedTheme === "default") {
+        delete document.body.dataset.theme;
+      } else {
+        document.body.dataset.theme = selectedTheme;
+      }
+      localStorage.setItem("nba_hub_theme", selectedTheme);
+    });
+  }
+  refreshOnlineMemberCount();
+  window.addEventListener("storage", event => {
+    if (!event.key || event.key.startsWith(ONLINE_PRESENCE_PREFIX)) refreshOnlineMemberCount();
+  });
+  window.addEventListener("pagehide", () => {
+    localStorage.removeItem(`${ONLINE_PRESENCE_PREFIX}${onlinePresenceSessionId}`);
+    refreshOnlineMemberCount();
+  });
+  window.addEventListener("pageshow", () => updateOnlinePresence(getActiveUser()));
+  setInterval(() => updateOnlinePresence(getActiveUser()), 25000);
+  setupPublicProfileModal();
+
   // 1. Language selector
   const langSelect = document.getElementById("languageSelect");
   if (langSelect) {
@@ -3818,8 +4041,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 2. Timezone selector & clock interval
   const tzSelect = document.getElementById("timeZoneSelect");
+  const signInTimeZoneSelect = document.getElementById("signInTimeZoneSelect");
   if (tzSelect) {
-    tzSelect.addEventListener("change", updateTimeDisplay);
+    if (signInTimeZoneSelect) {
+      signInTimeZoneSelect.replaceChildren(...Array.from(tzSelect.options, option => option.cloneNode(true)));
+    }
+
+    const savedTimeZone = localStorage.getItem("nba_hub_timezone");
+    const validTimeZone = savedTimeZone && Array.from(tzSelect.options).some(option => option.value === savedTimeZone);
+    if (validTimeZone) tzSelect.value = savedTimeZone;
+    if (signInTimeZoneSelect) signInTimeZoneSelect.value = tzSelect.value;
+
+    const syncTimeZone = (source, companion) => {
+      if (companion) companion.value = source.value;
+      localStorage.setItem("nba_hub_timezone", source.value);
+      updateTimeDisplay();
+    };
+    tzSelect.addEventListener("change", () => syncTimeZone(tzSelect, signInTimeZoneSelect));
+    signInTimeZoneSelect?.addEventListener("change", () => syncTimeZone(signInTimeZoneSelect, tzSelect));
   }
   updateTimeDisplay();
   setInterval(updateTimeDisplay, 1000);
@@ -4240,5 +4479,5 @@ document.addEventListener("DOMContentLoaded", () => {
   // 11. Render default English content
   setLanguage("en");
 
-  console.log("🏀 NBA Hub 2026 initialized! Mode: " + getAuthMode());
+  console.log("🏀 NBA Hub initialized! Mode: " + getAuthMode());
 });
