@@ -75,6 +75,10 @@
           <label for="signInTimeZoneSelect">🕒 Time zone near sign in:</label>
           <select id="signInTimeZoneSelect" aria-label="Choose time zone near sign in"></select>
         </div>
+        <div class="auth-timezone-control">
+          <label for="signInLanguageSelect">🌐 Language near sign in:</label>
+          <select id="signInLanguageSelect" aria-label="Choose language near sign in"></select>
+        </div>
 
         <!-- 1. SIGN IN FORM -->
         <div id="loginForm">
@@ -286,6 +290,23 @@
         <div id="authMessage"></div>
       </div>
 
+      <section id="memberGrowthSection" class="member-growth-card" aria-labelledby="memberGrowthTitle">
+        <div class="member-growth-header">
+          <div>
+            <h3 id="memberGrowthTitle">📈 Member Sign-up Growth</h3>
+            <p id="memberGrowthScope">Browser-local history only; Firebase accounts appear after signing in on this browser.</p>
+          </div>
+          <div class="member-growth-periods" role="group" aria-label="Member growth time range">
+            <button type="button" class="growth-period-btn active" data-period="day" aria-pressed="true">Day</button>
+            <button type="button" class="growth-period-btn" data-period="week" aria-pressed="false">Week</button>
+            <button type="button" class="growth-period-btn" data-period="month" aria-pressed="false">Month</button>
+            <button type="button" class="growth-period-btn" data-period="year" aria-pressed="false">Year</button>
+          </div>
+        </div>
+        <p id="memberGrowthSummary" class="member-growth-summary" aria-live="polite"></p>
+        <div id="memberGrowthChart" class="member-growth-chart" role="img" aria-label="Member sign-ups over time"></div>
+      </section>
+
       <!-- Search & Preferences Controls -->
       <div class="search-container">
         <input id="searchInput" type="text" placeholder="Search teams, players, arenas, or news..." />
@@ -370,59 +391,22 @@
             <span>▼</span>
           </summary>
           <div class="section-body">
-            <p class="assistant-intro">Chat with NBA Hub AI about basketball or anything else. Live replies need Firebase sign-in and the AI function deployed with its provider key. It has no live web or game-score access. Questions are sent to OpenAI, so don't include passwords or sensitive information.</p>
+            <p class="assistant-intro">Ask about anything, or get help with NBA Hub. Replies need you to be signed in. Your messages are processed by the configured AI service; don’t share passwords or other private information. The assistant can’t check live web pages or current scores.</p>
+            <div class="assistant-toolbar">
+              <span>NBA Hub Assistant</span>
+              <button id="clearAssistantBtn" type="button" class="btn-secondary">New chat</button>
+            </div>
             <div id="assistantConversation" class="assistant-conversation" role="log" aria-live="polite" aria-label="Assistant conversation">
-              <div class="assistant-message assistant-reply">Hi! I’m NBA Hub AI. Sign in with Firebase and ask me a question to get started.</div>
+              <div class="assistant-message assistant-reply">Hi! I’m your NBA Hub assistant. Ask me anything to get started.</div>
             </div>
             <p id="assistantAccessStatus" class="assistant-access-status" role="status" aria-live="polite">
-              Live replies need Firebase connected, a signed-in account, and the AI function deployed. See the developer setup guide below.
+              Sign in to start a conversation.
             </p>
             <form id="assistantForm" class="assistant-form">
               <label class="sr-only" for="assistantQuestion">Ask NBA Hub AI</label>
-              <input id="assistantQuestion" type="text" maxlength="2000" placeholder="Ask NBA Hub AI..." autocomplete="off" required />
-              <button type="submit" class="btn-primary">Ask AI</button>
+              <textarea id="assistantQuestion" rows="2" maxlength="2000" placeholder="Message the assistant..." autocomplete="off" required></textarea>
+              <button type="submit" class="btn-primary">Send</button>
             </form>
-            <details id="assistantSetupGuide" class="assistant-setup-guide">
-              <summary>Developer setup: enable live AI replies</summary>
-              <ol>
-                <li>
-                  <strong>Connect the app to Firebase.</strong>
-                  Create a Firebase project and web app in the <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">Firebase Console</a>.
-                  Enable Email/Password, Google, and GitHub under Authentication &gt; Sign-in method, and enable Firestore and Storage. For GitHub, create an OAuth App in GitHub Settings and enter its Client ID and Client Secret in Firebase using the callback URL shown there. Replace the placeholder values in the root
-                  <code>firebase-config.js</code> with the web app config so every visitor uses the same project. Firebase web config is public; never put OpenAI or Gmail secrets there.
-                  The <strong>Firebase Setup</strong> button only saves config for this browser.
-                </li>
-                <li>
-                  <strong>Prepare the project folder.</strong>
-                  Install Node.js 20 and open a terminal in the NBA-HUB folder (the one containing <code>firebase.json</code>), then run:
-                  <pre><code>npm install -g firebase-tools
-firebase login
-firebase use --add
-npm --prefix functions install</code></pre>
-                  Select the same Firebase project used by the app when prompted.
-                </li>
-                <li>
-                  <strong>Save the provider key as a server secret.</strong>
-                  Create an API key in the <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI API dashboard</a>
-                  and make sure API billing is enabled. From the project folder, run <code>firebase functions:secrets:set OPENAI_API_KEY</code>
-                  and enter the key only at the CLI prompt. Never paste it into Firebase Setup, browser code, or a chat message.
-                </li>
-                <li>
-                  <strong>Configure developer email.</strong>
-                  Create a Gmail App Password for the developer account with 2-Step Verification enabled. Run
-                  <code>firebase functions:secrets:set GMAIL_APP_PASSWORD</code> and enter it at the CLI prompt. Never commit or share the App Password.
-                </li>
-                <li>
-                  <strong>Deploy the site and services.</strong>
-                  Run <code>firebase deploy --only hosting,functions,firestore:rules,storage</code>. Functions and Storage may require a billing-enabled Firebase plan.
-                  If sign-in reports an unauthorized domain, add the Hosting domain under Firebase Authentication’s authorized domains.
-                </li>
-                <li>
-                  <strong>Test it.</strong>
-                  Open the HTTPS Hosting URL, register or sign in, then try live chat, an AI question, image upload, and a Help request.
-                </li>
-              </ol>
-            </details>
           </div>
         </details>
 
@@ -495,7 +479,7 @@ npm --prefix functions install</code></pre>
               </div>
 
               <p id="chatConnectionStatus" class="chat-connection-status" role="status" aria-live="polite">
-                Browser-only demo chat. Configure Firebase to chat across devices.
+                Live chat is not connected yet.
               </p>
 
               <!-- Messages stream -->

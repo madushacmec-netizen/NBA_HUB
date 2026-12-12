@@ -692,6 +692,15 @@ function updateMemberCount(user, isLive) {
         members.push(memberId);
         localStorage.setItem("nba_seen_members_v1", JSON.stringify(members));
       }
+      const creationDate = user.metadata?.creationTime || user.createdAt;
+      if (memberId && creationDate && !Number.isNaN(new Date(creationDate).getTime())) {
+        const savedDates = JSON.parse(localStorage.getItem("nba_member_join_dates_v1") || "{}");
+        const joinDates = savedDates && typeof savedDates === "object" && !Array.isArray(savedDates)
+          ? savedDates
+          : {};
+        joinDates[memberId] = new Date(creationDate).toISOString();
+        localStorage.setItem("nba_member_join_dates_v1", JSON.stringify(joinDates));
+      }
     } catch (error) {
       console.warn("Could not update the browser-local member count:", error);
     }
@@ -709,6 +718,167 @@ function updateMemberCount(user, isLive) {
     count = Object.keys(SandboxAuth.getUsers()).length;
   }
   countEl.textContent = String(count);
+  renderMemberGrowthChart();
+}
+
+function getMemberJoinDates() {
+  if (getAuthMode() !== "firebase" || !liveFirebaseAvailable) {
+    return Object.values(SandboxAuth.getUsers())
+      .map(user => user.createdAt)
+      .filter(value => value && !Number.isNaN(new Date(value).getTime()))
+      .map(value => new Date(value));
+  }
+
+  try {
+    const raw = JSON.parse(localStorage.getItem("nba_member_join_dates_v1") || "{}");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+    return Object.values(raw)
+      .filter(value => value && !Number.isNaN(new Date(value).getTime()))
+      .map(value => new Date(value));
+  } catch (error) {
+    console.warn("Could not read locally available member creation dates:", error);
+    return [];
+  }
+}
+
+let memberGrowthPeriod = "day";
+
+function getGrowthBuckets(period, now = new Date()) {
+  const bucketCount = period === "day" ? 14 : period === "week" || period === "month" ? 12 : 5;
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfWeek = date => {
+    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    return start;
+  };
+
+  return Array.from({ length: bucketCount }, (_, index) => {
+    const offset = index - bucketCount + 1;
+    let start;
+    let next;
+    let label;
+    if (period === "day") {
+      start = new Date(end);
+      start.setDate(start.getDate() + offset);
+      next = new Date(start);
+      next.setDate(next.getDate() + 1);
+      label = start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    } else if (period === "week") {
+      start = startOfWeek(end);
+      start.setDate(start.getDate() + offset * 7);
+      next = new Date(start);
+      next.setDate(next.getDate() + 7);
+      label = start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    } else if (period === "month") {
+      start = new Date(end.getFullYear(), end.getMonth() + offset, 1);
+      next = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+      label = start.toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+    } else {
+      start = new Date(end.getFullYear() + offset, 0, 1);
+      next = new Date(start.getFullYear() + 1, 0, 1);
+      label = String(start.getFullYear());
+    }
+    return { start, next, label, count: 0 };
+  });
+}
+
+function renderMemberGrowthChart() {
+  const chart = document.getElementById("memberGrowthChart");
+  if (!chart) return;
+  const buckets = getGrowthBuckets(memberGrowthPeriod);
+  getMemberJoinDates().forEach(joinedAt => {
+    const bucket = buckets.find(item => joinedAt >= item.start && joinedAt < item.next);
+    if (bucket) bucket.count += 1;
+  });
+
+  const summary = document.getElementById("memberGrowthSummary");
+  const rangeTotal = buckets.reduce((total, bucket) => total + bucket.count, 0);
+  if (summary) {
+    const periodLabel = { day: "14 days", week: "12 weeks", month: "12 months", year: "5 years" }[memberGrowthPeriod];
+    summary.textContent = `${rangeTotal} member${rangeTotal === 1 ? "" : "s"} joined in the selected ${periodLabel}.`;
+  }
+
+  const width = 720;
+  const height = 250;
+  const left = 44;
+  const right = 12;
+  const top = 14;
+  const bottom = 40;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const maxValue = Math.max(1, ...buckets.map(bucket => bucket.count));
+  const points = buckets.map((bucket, index) => ({
+    x: left + (buckets.length === 1 ? plotWidth / 2 : (index / (buckets.length - 1)) * plotWidth),
+    y: top + plotHeight - (bucket.count / maxValue) * plotHeight,
+    ...bucket
+  }));
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("role", "presentation");
+  svg.setAttribute("class", "member-growth-svg");
+
+  [0, Math.ceil(maxValue / 2), maxValue].filter((value, index, values) => values.indexOf(value) === index).forEach(value => {
+    const y = top + plotHeight - (value / maxValue) * plotHeight;
+    const line = document.createElementNS(svgNs, "line");
+    line.setAttribute("x1", String(left));
+    line.setAttribute("x2", String(width - right));
+    line.setAttribute("y1", String(y));
+    line.setAttribute("y2", String(y));
+    line.setAttribute("class", "member-growth-gridline");
+    svg.appendChild(line);
+
+    const label = document.createElementNS(svgNs, "text");
+    label.setAttribute("x", String(left - 10));
+    label.setAttribute("y", String(y + 4));
+    label.setAttribute("text-anchor", "end");
+    label.setAttribute("class", "member-growth-axis-label");
+    label.textContent = String(value);
+    svg.appendChild(label);
+  });
+
+  const path = document.createElementNS(svgNs, "polyline");
+  path.setAttribute("points", points.map(point => `${point.x},${point.y}`).join(" "));
+  path.setAttribute("class", "member-growth-line");
+  svg.appendChild(path);
+
+  points.forEach((point, index) => {
+    const circle = document.createElementNS(svgNs, "circle");
+    circle.setAttribute("cx", String(point.x));
+    circle.setAttribute("cy", String(point.y));
+    circle.setAttribute("r", "3.5");
+    circle.setAttribute("class", "member-growth-point");
+    const title = document.createElementNS(svgNs, "title");
+    title.textContent = `${point.label}: ${point.count} joined`;
+    circle.appendChild(title);
+    svg.appendChild(circle);
+    if (index % Math.ceil(points.length / 7) === 0 || index === points.length - 1) {
+      const label = document.createElementNS(svgNs, "text");
+      label.setAttribute("x", String(point.x));
+      label.setAttribute("y", String(height - 12));
+      label.setAttribute("text-anchor", "middle");
+      label.setAttribute("class", "member-growth-axis-label");
+      label.textContent = point.label;
+      svg.appendChild(label);
+    }
+  });
+
+  chart.replaceChildren(svg);
+}
+
+function setupMemberGrowthChart() {
+  document.querySelectorAll(".growth-period-btn").forEach(button => {
+    button.addEventListener("click", () => {
+      memberGrowthPeriod = button.dataset.period || "day";
+      document.querySelectorAll(".growth-period-btn").forEach(item => {
+        const active = item === button;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", String(active));
+      });
+      renderMemberGrowthChart();
+    });
+  });
+  renderMemberGrowthChart();
 }
 
 const ONLINE_PRESENCE_PREFIX = "nba_online_member_v1_";
@@ -844,6 +1014,13 @@ export function setLanguage(lang) {
   const fallback = translations.en;
   const trans = translations[lang] || fallback;
   currentLocale = lang;
+  localStorage.setItem("nba_hub_language", lang);
+  ["languageSelect", "signInLanguageSelect"].forEach(id => {
+    const select = document.getElementById(id);
+    if (select && Array.from(select.options).some(option => option.value === lang)) {
+      select.value = lang;
+    }
+  });
 
   const updateText = (id, text) => {
     const el = document.getElementById(id);
@@ -1555,8 +1732,10 @@ export function setupAuthListeners() {
 
     if (assistantAccessStatus) {
       assistantAccessStatus.textContent = canUseAssistant
-        ? "Signed in. Live AI still needs the deployed function and server-side OpenAI key; see the developer setup guide below."
-        : "This browser is not connected to Firebase. Use Firebase Setup to connect it, then open the developer setup guide below to enable live AI.";
+        ? "You're signed in. Ask me anything."
+        : user
+          ? "The assistant isn't connected yet. Please ask the site owner to enable it."
+          : "Sign in to start a conversation.";
     }
 
     if (user) {
@@ -2207,7 +2386,7 @@ function syncLiveChatSubscription(user) {
     setChatConnectionStatus(
       isCloudChatEnabled()
         ? "Sign in with Firebase to join the shared live chat."
-        : "Browser-only demo chat. Configure Firebase to chat across devices."
+        : "Live chat is not connected yet."
     );
     renderChatMessages();
     updateAdminStats();
@@ -4033,11 +4212,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 1. Language selector
   const langSelect = document.getElementById("languageSelect");
+  const signInLanguageSelect = document.getElementById("signInLanguageSelect");
+  if (langSelect && signInLanguageSelect) {
+    signInLanguageSelect.replaceChildren(...Array.from(langSelect.options, option => option.cloneNode(true)));
+  }
+  const savedLanguage = localStorage.getItem("nba_hub_language");
+  const supportedLanguage = savedLanguage && translations[savedLanguage] ? savedLanguage : "en";
   if (langSelect) {
     langSelect.addEventListener("change", function () {
       setLanguage(this.value);
     });
   }
+  signInLanguageSelect?.addEventListener("change", function () {
+    setLanguage(this.value);
+  });
 
   // 2. Timezone selector & clock interval
   const tzSelect = document.getElementById("timeZoneSelect");
@@ -4245,6 +4433,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const assistantInput = document.getElementById("assistantQuestion");
   const assistantConversation = document.getElementById("assistantConversation");
   const assistantSubmitBtn = assistantForm?.querySelector("button[type='submit']");
+  const clearAssistantBtn = document.getElementById("clearAssistantBtn");
   const assistantAccessStatus = document.getElementById("assistantAccessStatus");
   const assistantHistory = [];
   let assistantRequestInProgress = false;
@@ -4259,6 +4448,16 @@ document.addEventListener("DOMContentLoaded", () => {
     assistantConversation.scrollTop = assistantConversation.scrollHeight;
     return message;
   }
+
+  clearAssistantBtn?.addEventListener("click", () => {
+    if (assistantRequestInProgress || !assistantConversation) return;
+    assistantHistory.length = 0;
+    assistantConversation.replaceChildren();
+    addAssistantMessage("Hi! I’m your NBA Hub assistant. Ask me anything to get started.", "assistant-reply");
+    if (assistantInput) assistantInput.value = "";
+    if (assistantAccessStatus) assistantAccessStatus.textContent = "New conversation. Ask me anything.";
+    assistantInput?.focus();
+  });
 
   function chooseAssistantReply(topic, replies) {
     const previous = previousAssistantReplies.get(topic);
@@ -4360,7 +4559,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!question || assistantRequestInProgress) return;
     if (!liveFirebaseAvailable || getAuthMode() !== "firebase" || !firebaseAuth?.currentUser || !firebaseApp) {
       if (assistantAccessStatus) {
-        assistantAccessStatus.textContent = "Question not sent. Connect this app to Firebase and sign in. If Firebase is already connected, open the developer setup guide below to deploy the AI function and server key.";
+        assistantAccessStatus.textContent = getActiveUser()
+          ? "The assistant isn't available yet. Please ask the site owner to enable it."
+          : "Please sign in to start chatting.";
       }
       return;
     }
@@ -4371,6 +4572,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (assistantHistory.length > 12) assistantHistory.splice(0, assistantHistory.length - 12);
     if (assistantInput) assistantInput.disabled = true;
     if (assistantSubmitBtn) assistantSubmitBtn.disabled = true;
+    if (clearAssistantBtn) clearAssistantBtn.disabled = true;
     if (assistantAccessStatus) assistantAccessStatus.textContent = "Thinking…";
     const pendingMessage = addAssistantMessage("Thinking…", "assistant-reply");
 
@@ -4383,19 +4585,32 @@ document.addEventListener("DOMContentLoaded", () => {
       addAssistantMessage(answer, "assistant-reply");
       assistantHistory.push({ role: "assistant", content: answer });
       if (assistantHistory.length > 12) assistantHistory.splice(0, assistantHistory.length - 12);
-      if (assistantAccessStatus) assistantAccessStatus.textContent = "AI assistant ready.";
+      if (assistantAccessStatus) assistantAccessStatus.textContent = "Ready when you are.";
       if (assistantInput) assistantInput.value = "";
     } catch (error) {
       assistantHistory.pop();
       pendingMessage?.remove();
-      const message = error?.message || "The AI assistant could not complete that request.";
-      addAssistantMessage(`Sorry, I couldn't answer just now. ${message}`, "assistant-error");
-      if (assistantAccessStatus) assistantAccessStatus.textContent = `AI request failed: ${message}`;
+      const errorCode = error?.code || "";
+      const message = errorCode === "functions/failed-precondition"
+        ? "The assistant isn't ready yet. Please try again later."
+        : errorCode === "functions/unauthenticated"
+          ? "Please sign in again to continue."
+          : "The assistant ran into a problem. Please try again.";
+      addAssistantMessage(message, "assistant-error");
+      if (assistantAccessStatus) assistantAccessStatus.textContent = message;
       console.error("AI assistant request failed:", error);
     } finally {
       assistantRequestInProgress = false;
       if (assistantInput) assistantInput.disabled = false;
       if (assistantSubmitBtn) assistantSubmitBtn.disabled = false;
+      if (clearAssistantBtn) clearAssistantBtn.disabled = false;
+    }
+  });
+
+  assistantInput?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      assistantForm?.requestSubmit();
     }
   });
 
@@ -4477,7 +4692,8 @@ document.addEventListener("DOMContentLoaded", () => {
   setupJsonManager();
 
   // 11. Render default English content
-  setLanguage("en");
+  setLanguage(supportedLanguage);
+  setupMemberGrowthChart();
 
   console.log("🏀 NBA Hub initialized! Mode: " + getAuthMode());
 });

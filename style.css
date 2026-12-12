@@ -314,6 +314,102 @@ button.btn-config:hover {
   max-width: 100%;
 }
 
+.auth-timezone-control select {
+  min-width: 210px;
+}
+
+.member-growth-card {
+  max-width: 900px;
+  margin: 18px auto 0;
+  padding: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.member-growth-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.member-growth-header h3 {
+  margin: 0;
+  color: var(--primary-accent);
+  font-size: 16px;
+}
+
+.member-growth-header p,
+.member-growth-summary {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.member-growth-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.growth-period-btn {
+  padding: 6px 11px;
+  color: var(--text-main);
+  background: var(--card-alt);
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.growth-period-btn.active {
+  color: #fff;
+  background: var(--primary-accent);
+  border-color: var(--primary-accent);
+}
+
+.member-growth-summary {
+  margin-top: 12px;
+}
+
+.member-growth-chart {
+  width: 100%;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.member-growth-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 170px;
+}
+
+.member-growth-gridline {
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.member-growth-axis-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.member-growth-line {
+  fill: none;
+  stroke: var(--primary-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.member-growth-point {
+  fill: var(--primary-accent);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
 .auth-form-row {
   display: flex;
   flex-wrap: wrap;
@@ -1774,49 +1870,14 @@ footer {
   font-size: 12px;
 }
 
-.assistant-setup-guide {
-  margin: 14px 0;
-  padding: 12px 14px;
-  background: #0d0f22;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  color: #cbd5e1;
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.assistant-setup-guide summary {
-  color: #00d9ff;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.assistant-setup-guide ol {
-  display: grid;
+.assistant-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: 12px;
-  padding-left: 22px;
-}
-
-.assistant-setup-guide pre {
-  overflow-x: auto;
-  padding: 10px 12px;
-  background: #080a14;
-  border: 1px solid var(--border-color);
-  border-radius: 7px;
-  white-space: pre;
-}
-
-.assistant-setup-guide code {
-  overflow-wrap: anywhere;
-  color: #e2e8f0;
-}
-
-.assistant-setup-guide pre code {
-  overflow-wrap: normal;
-}
-
-.assistant-setup-guide a {
-  color: #67e8f9;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .dev-shared-video {
@@ -1832,7 +1893,7 @@ footer {
   gap: 10px;
 }
 
-.assistant-form input,
+.assistant-form textarea,
 .help-request-form input,
 .help-request-form select,
 .help-request-form textarea {
@@ -1846,9 +1907,11 @@ footer {
   font: inherit;
 }
 
-.assistant-form input {
+.assistant-form textarea {
   flex: 1;
   min-width: 0;
+  min-height: 52px;
+  resize: vertical;
 }
 
 .help-request-card {
@@ -2262,7 +2325,6 @@ ul.cards-list li,
 .safety-card,
 .trivia-card,
 .help-request-card,
-.assistant-setup-guide,
 .json-upload-card {
   background: #20232b;
   border-color: #363a44;
@@ -2280,8 +2342,7 @@ ul.cards-list li:hover,
 
 .music-genre-card h3,
 .store-card a,
-.music-genre-card a,
-.assistant-setup-guide summary {
+.music-genre-card a {
   color: #ff8967;
   font-family: inherit;
 }
@@ -2302,7 +2363,7 @@ ul.cards-list li:hover,
 }
 
 .chat-input-bar input,
-.assistant-form input,
+.assistant-form textarea,
 .help-request-form input,
 .help-request-form select,
 .help-request-form textarea {
@@ -2551,7 +2612,6 @@ ul.cards-list li,
 .safety-card,
 .trivia-card,
 .help-request-card,
-.assistant-setup-guide,
 .json-upload-card {
   box-shadow: 0 5px 16px rgba(0, 0, 0, 0.16);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
@@ -2842,7 +2902,6 @@ body[data-theme="light"] .create-post-card,
 body[data-theme="light"] .safety-card,
 body[data-theme="light"] .trivia-card,
 body[data-theme="light"] .help-request-card,
-body[data-theme="light"] .assistant-setup-guide,
 body[data-theme="light"] .json-upload-card {
   background: #ffffff;
   color: #172033;
