@@ -34,6 +34,11 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  GithubAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged,
   sendPasswordResetEmail,
@@ -700,7 +705,12 @@ export function getFirebaseErrorMessage(error) {
     "auth/wrong-password": "Incorrect password. If you forgot your password, click 'Forgot Password'.",
     "auth/too-many-requests": "Access temporarily blocked due to many failed attempts. Please wait a moment.",
     "auth/network-request-failed": "Network error. Please check your internet connection.",
-    "auth/operation-not-allowed": "Email/password authentication is not enabled in the Firebase Console."
+    "auth/operation-not-allowed": "This sign-in method is not enabled in Firebase Authentication. Enable the required provider in the Firebase Console.",
+    "auth/popup-blocked": "Your browser blocked the sign-in window. Allow pop-ups and try again.",
+    "auth/popup-closed-by-user": "The sign-in window was closed before sign-in finished.",
+    "auth/cancelled-popup-request": "A sign-in request is already in progress.",
+    "auth/account-exists-with-different-credential": "This email already uses another sign-in method. Sign in with that method instead.",
+    "auth/credential-already-in-use": "This account is already linked to another member account."
   };
 
   return errorMessages[code] || error.message || "Authentication failed. Code: " + (error.code || "unknown");
@@ -942,6 +952,12 @@ export function executeSearch() {
 export function setupAuthListeners() {
   const mode = getAuthMode();
   const useLive = mode === "firebase" && liveFirebaseAvailable;
+  const socialSignInStatus = document.getElementById("socialSignInStatus");
+  const setSocialSignInStatus = (message, state = "") => {
+    if (!socialSignInStatus) return;
+    socialSignInStatus.textContent = message;
+    socialSignInStatus.dataset.state = state;
+  };
 
   const loginForm = document.getElementById("loginForm");
   const registerForm = document.getElementById("registerForm");
@@ -954,6 +970,27 @@ export function setupAuthListeners() {
   const regEmailInput = document.getElementById("regEmail");
   const regPasswordInput = document.getElementById("regPassword");
   const regConfirmPasswordInput = document.getElementById("regConfirmPassword");
+
+  if (useLive && firebaseAuth) {
+    getRedirectResult(firebaseAuth)
+      .then(async (credential) => {
+        if (!credential?.user) return;
+        if (isUserBanned(credential.user.email)) {
+          await signOut(firebaseAuth);
+          setSocialSignInStatus("This account is suspended and cannot sign in.", "error");
+          return;
+        }
+        setSocialSignInStatus(
+          `Signed in as ${credential.user.displayName || credential.user.email}.`,
+          "success"
+        );
+      })
+      .catch((error) => {
+        const message = getFirebaseErrorMessage(error);
+        setSocialSignInStatus(message, "error");
+        console.error("Social sign-in redirect failed:", error);
+      });
+  }
 
   // Indicator Badge in the header
   const authModeIndicator = document.getElementById("authModeIndicator");
@@ -993,6 +1030,59 @@ export function setupAuthListeners() {
   document.getElementById("showConfirmPasswordReg")?.addEventListener("change", function () {
     const t = this.checked ? "text" : "password";
     if (regConfirmPasswordInput) regConfirmPasswordInput.type = t;
+  });
+
+  const signInWithSocialProvider = async (provider, providerName) => {
+    const button = document.querySelector(`[data-social-provider="${providerName.toLowerCase()}"]`);
+    if (!useLive || !firebaseAuth) {
+      setSocialSignInStatus(
+        `Connect Firebase and enable ${providerName} under Authentication > Sign-in method to use ${providerName} sign-in.`,
+        "error"
+      );
+      return;
+    }
+
+    if (button) button.disabled = true;
+    setSocialSignInStatus(`Connecting to ${providerName}…`);
+    clearAuthMessage();
+
+    try {
+      const credential = await signInWithPopup(firebaseAuth, provider);
+      if (isUserBanned(credential.user.email)) {
+        await signOut(firebaseAuth);
+        setSocialSignInStatus("This account is suspended and cannot sign in.", "error");
+        return;
+      }
+
+      setSocialSignInStatus(`Signed in with ${providerName} as ${credential.user.displayName || credential.user.email}.`, "success");
+    } catch (error) {
+      let signInError = error;
+      if (error?.code === "auth/popup-blocked") {
+        setSocialSignInStatus("Popup blocked. Redirecting to sign-in…");
+        try {
+          await signInWithRedirect(firebaseAuth, provider);
+          return;
+        } catch (redirectError) {
+          signInError = redirectError;
+        }
+      }
+
+      const message = getFirebaseErrorMessage(signInError);
+      setSocialSignInStatus(message, "error");
+      console.error(`${providerName} sign-in failed:`, signInError);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  };
+
+  document.getElementById("googleSignInBtn")?.addEventListener("click", () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    void signInWithSocialProvider(provider, "Google");
+  });
+
+  document.getElementById("githubSignInBtn")?.addEventListener("click", () => {
+    void signInWithSocialProvider(new GithubAuthProvider(), "GitHub");
   });
 
   // 1. SIGN IN ACTION
@@ -3715,71 +3805,9 @@ export function setupAdminPanel() {
 }
 
 /* -----------------------------------------------------
- * Google Identity Services sign-in
- * ----------------------------------------------------- */
-const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID";
-
-async function handleCredentialResponse(response) {
-  const status = document.getElementById("googleSignInStatus");
-  if (!response?.credential) {
-    if (status) status.textContent = "Google sign-in did not return a credential.";
-    return;
-  }
-
-  if (status) status.textContent = "Completing Google sign-in…";
-
-  try {
-    const res = await fetch("/api/auth/google", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: response.credential })
-    });
-    if (!res.ok) throw new Error(`Server responded with ${res.status}`);
-
-    const userData = await res.json();
-    if (status) status.textContent = `Signed in with Google${userData?.name ? ` as ${userData.name}` : ""}.`;
-  } catch (error) {
-    if (status) status.textContent = "Google sign-in could not reach the authentication server. Configure /api/auth/google to enable it.";
-    console.error("Google authentication failed:", error);
-  }
-}
-
-// GIS looks up callback names on the window object.
-window.handleCredentialResponse = handleCredentialResponse;
-
-function initializeGoogleSignIn() {
-  const button = document.getElementById("google-btn");
-  const status = document.getElementById("googleSignInStatus");
-  if (!button || button.dataset.initialized === "true") return;
-  if (!window.google?.accounts?.id) return;
-
-  if (GOOGLE_CLIENT_ID === "YOUR_GOOGLE_CLIENT_ID") {
-    if (status) status.textContent = "Set GOOGLE_CLIENT_ID in script.js to your Google OAuth client ID to enable this button.";
-    return;
-  }
-
-  window.google.accounts.id.initialize({
-    client_id: GOOGLE_CLIENT_ID,
-    callback: handleCredentialResponse
-  });
-  window.google.accounts.id.renderButton(button, {
-    type: "standard",
-    theme: "outline",
-    size: "large",
-    text: "continue_with",
-    shape: "rectangular",
-    logo_alignment: "left"
-  });
-  button.dataset.initialized = "true";
-}
-
-document.getElementById("googleIdentityScript")?.addEventListener("load", initializeGoogleSignIn);
-
-/* -----------------------------------------------------
  * 15. BOOTSTRAP APP
  * ----------------------------------------------------- */
 document.addEventListener("DOMContentLoaded", () => {
-  initializeGoogleSignIn();
   // 1. Language selector
   const langSelect = document.getElementById("languageSelect");
   if (langSelect) {
